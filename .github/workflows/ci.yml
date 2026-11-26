@@ -66,6 +66,11 @@ jobs:
       - name: Generate Prisma Client
         run: npx prisma generate
 
+      - name: Deploy Prisma Migrations to Test Database
+        env:
+          DATABASE_URL: postgresql://stocksense_user:stocksense_password@localhost:5432/stocksense_test_db?schema=public
+        run: npx prisma migrate deploy
+
       - name: Run Backend Integration & Unit Tests
         env:
           NODE_ENV: test
@@ -141,7 +146,9 @@ jobs:
           pip install -r requirements.txt
 
       - name: Run ML Service Test Suite
-        run: pytest tests/
+        env:
+          PYTHONPATH: .
+        run: python -m pytest tests/
 
   # -------------------------------------------------------------
   # 4. End-to-End Browser Automation CI (Playwright, Chromium)
