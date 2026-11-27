@@ -7,16 +7,23 @@
 
 set -euo pipefail
 
-# Configuration with safe defaults
+# Configuration with safe defaults and environment overrides
 DOCKER_CONTAINER="${DOCKER_CONTAINER:-stocksense-postgres}"
-DB_USER="${DB_USER:-stocksense_user}"
-DB_NAME="${DB_NAME:-stocksense_db}"
+DB_HOST="${PGHOST:-${DB_HOST:-localhost}}"
+DB_PORT="${PGPORT:-${DB_PORT:-5432}}"
+DB_USER="${PGUSER:-${DB_USER:-stocksense_user}}"
+DB_NAME="${DB_NAME:-${PGDATABASE:-stocksense_db}}"
 BACKUP_DIR="${BACKUP_DIR:-backups/postgres}"
 RETENTION_DAYS="${RETENTION_DAYS:-7}"
 TIMESTAMP="$(date +%Y%m%d_%H%M%S)"
 BACKUP_FILENAME="${DB_NAME}_${TIMESTAMP}.sql.gz"
 BACKUP_PATH="${BACKUP_DIR}/${BACKUP_FILENAME}"
 CHECKSUM_PATH="${BACKUP_PATH}.sha256"
+
+# Ensure PGPASSWORD is set from DB_PASSWORD if provided
+if [ -n "${DB_PASSWORD:-}" ] && [ -z "${PGPASSWORD:-}" ]; then
+  export PGPASSWORD="${DB_PASSWORD}"
+fi
 
 # Ensure backup directory exists
 mkdir -p "${BACKUP_DIR}"
@@ -26,7 +33,7 @@ echo "[$(date -u +%FT%TZ)] [Backup] Starting PostgreSQL backup for database: '${
 # Determine dump command: direct pg_dump or via docker exec
 if command -v pg_dump >/dev/null 2>&1; then
   echo "[$(date -u +%FT%TZ)] [Backup] Executing native pg_dump..."
-  pg_dump -U "${DB_USER}" -d "${DB_NAME}" --no-owner --no-privileges | gzip -9 > "${BACKUP_PATH}"
+  pg_dump -h "${DB_HOST}" -p "${DB_PORT}" -U "${DB_USER}" -d "${DB_NAME}" --no-owner --no-privileges | gzip -9 > "${BACKUP_PATH}"
 elif docker ps --format '{{.Names}}' | grep -q "^${DOCKER_CONTAINER}$"; then
   echo "[$(date -u +%FT%TZ)] [Backup] Executing pg_dump via Docker container '${DOCKER_CONTAINER}'..."
   docker exec "${DOCKER_CONTAINER}" pg_dump -U "${DB_USER}" -d "${DB_NAME}" --no-owner --no-privileges | gzip -9 > "${BACKUP_PATH}"

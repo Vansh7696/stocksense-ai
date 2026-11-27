@@ -71,12 +71,23 @@ jobs:
           DATABASE_URL: postgresql://stocksense_user:stocksense_password@localhost:5432/stocksense_test_db?schema=public
         run: npx prisma migrate deploy
 
+      - name: Seed Initial Verified Stocks & Exchanges
+        env:
+          DATABASE_URL: postgresql://stocksense_user:stocksense_password@localhost:5432/stocksense_test_db?schema=public
+        run: npm run prisma:seed
+
       - name: Run Backend Integration & Unit Tests
         env:
           NODE_ENV: test
           PORT: 5001
           DATABASE_URL: postgresql://stocksense_user:stocksense_password@localhost:5432/stocksense_test_db?schema=public
           TEST_DATABASE_URL: postgresql://stocksense_user:stocksense_password@localhost:5432/stocksense_test_db?schema=public
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: stocksense_user
+          PGPASSWORD: stocksense_password
+          PGDATABASE: stocksense_test_db
+          DB_NAME: stocksense_test_db
           REDIS_HOST: localhost
           REDIS_PORT: 6379
           JWT_SECRET: test_jwt_secret_must_be_sufficiently_long_for_security_testing_purpose_32chars
@@ -145,7 +156,42 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
+      - name: Run ML Governance & Artifact-Independent Test Suites
+        env:
+          PYTHONPATH: .
+        run: |
+          python -m pytest \
+            tests/test_quarantine_governance.py \
+            tests/test_artifact_fetcher.py \
+            tests/test_splitting.py \
+            tests/test_targets.py \
+            tests/test_features.py \
+            tests/test_indicators.py \
+            tests/test_metrics.py \
+            tests/test_baselines.py \
+            tests/test_logistic_regression.py \
+            tests/test_patterns.py \
+            tests/test_sentiment.py \
+            tests/test_drift_monitoring.py \
+            tests/test_health.py \
+            tests/test_observability.py
+
+      - name: Check Model Storage Secret Configuration
+        id: check-secrets
+        env:
+          MODEL_STORAGE_URL: ${{ secrets.MODEL_STORAGE_URL }}
+          MODEL_STORAGE_BUCKET: ${{ secrets.MODEL_STORAGE_BUCKET }}
+        run: |
+          if [ -n "${MODEL_STORAGE_URL}" ] || [ -n "${MODEL_STORAGE_BUCKET}" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+            echo "Secure model storage credentials found."
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice ::Secure model storage credentials not configured. Downstream model-dependent integration tests will be skipped."
+          fi
+
       - name: Materialize Approved ML Model Artifacts
+        if: steps.check-secrets.outputs.configured == 'true'
         env:
           MODEL_STORAGE_BUCKET: ${{ secrets.MODEL_STORAGE_BUCKET }}
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
@@ -156,10 +202,37 @@ jobs:
           MODEL_STORAGE_TOKEN: ${{ secrets.MODEL_STORAGE_TOKEN }}
         run: python scripts/fetch_models.py
 
-      - name: Run ML Service Test Suite
+      - name: Run ML Model-Dependent Integration Test Suites
+        if: steps.check-secrets.outputs.configured == 'true'
         env:
           PYTHONPATH: .
-        run: python -m pytest tests/
+        run: |
+          python -m pytest \
+            tests/test_advanced_models.py \
+            tests/test_advanced_tuning.py \
+            tests/test_evaluation.py \
+            tests/test_inference.py \
+            tests/test_model_comparison.py \
+            tests/test_registry.py \
+            tests/test_concurrency.py \
+            tests/test_explainability.py
+
+      - name: Report Skipped Model-Dependent Verification
+        if: steps.check-secrets.outputs.configured != 'true'
+        run: |
+          echo "=========================================================================="
+          echo "NOTICE: Model-dependent integration tests were SKIPPED (not verified)."
+          echo "Reason: MODEL_STORAGE_URL or MODEL_STORAGE_BUCKET secret is not configured."
+          echo "The following tests require authentic materialized model binaries:"
+          echo "  - test_advanced_models.py"
+          echo "  - test_advanced_tuning.py"
+          echo "  - test_evaluation.py"
+          echo "  - test_inference.py"
+          echo "  - test_model_comparison.py"
+          echo "  - test_registry.py"
+          echo "  - test_concurrency.py"
+          echo "  - test_explainability.py"
+          echo "=========================================================================="
 
   # -------------------------------------------------------------
   # 4. End-to-End Browser Automation CI (Playwright, Chromium)
