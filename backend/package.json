@@ -14,7 +14,7 @@
     "ingest:instruments": "node scripts/ingestInstruments.js",
     "ingest:historical": "node scripts/ingestHistorical.js",
     "worker": "START_WORKER=true node src/workers/workerRunner.js",
-    "test": "NODE_ENV=test node --test --test-concurrency=1 --test-force-exit tests/**/*.test.js"
+    "test": "NODE_ENV=test node --test --test-concurrency=1 --test-force-exit"
   },
   "keywords": [
     "stocksense",

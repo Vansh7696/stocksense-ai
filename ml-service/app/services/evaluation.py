@@ -37,6 +37,9 @@ from app.services.splitting import (
     APPROVED_FEATURE_ALLOWLIST,
     StandardScaler,
     PurgedChronologicalSplitter,
+    CERTIFICATION_OOS_FLOOR_DATE,
+    HistoricalDataContaminationError,
+    enforce_certification_data_purity,
 )
 from app.services.targets import TargetService, normalize_candle_timestamp
 from app.services.features import FeatureEngineeringPipeline
@@ -681,3 +684,123 @@ def verify_detached_integrity_manifest(
             )
 
     return True
+
+
+# =============================================================================
+# Prospective Certification Evaluation & Data Purity Guards
+# =============================================================================
+
+def validate_prospective_certification_dataset(
+    raw_candles_by_symbol: Dict[str, List[Dict[str, Any]]],
+) -> List[str]:
+    """
+    Validates that a dataset intended for prospective certification contains only
+    authentic observation dates strictly on or after CERTIFICATION_OOS_FLOOR_DATE (2026-11-10).
+
+    Args:
+        raw_candles_by_symbol: Mapping of stock symbol -> list of raw candle dicts.
+
+    Returns:
+        Sorted unique list of verified post-quarantine session date strings.
+
+    Raises:
+        ValueError: If input is empty or contains malformed candle data.
+        HistoricalDataContaminationError: If any date precedes CERTIFICATION_OOS_FLOOR_DATE.
+    """
+    if not raw_candles_by_symbol or not isinstance(raw_candles_by_symbol, dict):
+        raise ValueError("raw_candles_by_symbol must be a non-empty dictionary mapping symbols to candle lists.")
+
+    all_dates: List[str] = []
+    for symbol, candles in raw_candles_by_symbol.items():
+        if not candles or not isinstance(candles, list):
+            raise ValueError(f"Candle list for symbol '{symbol}' must be a non-empty list.")
+        for idx, candle in enumerate(candles):
+            if not isinstance(candle, dict) or "timestamp" not in candle:
+                raise ValueError(f"Malformed candle record for '{symbol}' at index {idx}: missing 'timestamp'.")
+            _, s_date = normalize_candle_timestamp(candle["timestamp"])
+            all_dates.append(s_date)
+
+    enforce_certification_data_purity(all_dates)
+    return sorted(list(set(all_dates)))
+
+
+def execute_prospective_certification_evaluation(
+    dataset_path: str,
+    dataset_sha256: str,
+    registry_dir: Optional[str] = None,
+    evaluations_dir: Optional[str] = None,
+    experiment_id: str = "eval_phase_6_prospective_certification",
+    force_reset: bool = False,
+) -> Dict[str, Any]:
+    """
+    Executes prospective certification evaluation of approved champion models on uncompromised post-quarantine data.
+
+    Enforces:
+    1. Rejects reuse or reset of the retired Phase 5C.3 experiment identifier.
+    2. Verifies dataset existence and cryptographic SHA-256 integrity.
+    3. Enforces OOS data purity (dates >= CERTIFICATION_OOS_FLOOR_DATE) across all candle timestamps.
+    4. Cryptographically verifies champion model artifacts (xgboost_h1, xgboost_h3, random_forest_h5).
+    5. Atomic EvaluationGuard lifecycle management (NOT_EVALUATED -> IN_PROGRESS -> EVALUATED).
+    """
+    if experiment_id == "eval_phase_5c3_final_test_20261116":
+        raise EvaluationError(
+            "Phase 5C.3 final test evaluation is RETIRED_HISTORICALLY_EXPOSED and permanently finalized. "
+            "Executing prospective certification on this identifier is strictly prohibited."
+        )
+
+    if not os.path.exists(dataset_path):
+        raise EvaluationPreGateFailedError(f"Prospective evaluation dataset file not found: {dataset_path}")
+
+    # Compute and verify dataset SHA-256
+    hasher = hashlib.sha256()
+    with open(dataset_path, "rb") as f:
+        while chunk := f.read(65536):
+            hasher.update(chunk)
+    actual_hash = hasher.hexdigest()
+
+    if actual_hash != dataset_sha256:
+        raise EvaluationPreGateFailedError(
+            f"Dataset SHA-256 mismatch!\n  Expected: {dataset_sha256}\n  Actual:   {actual_hash}"
+        )
+
+    with open(dataset_path, "r", encoding="utf-8") as f:
+        raw_data = json.load(f)
+
+    # Validate that all observation dates strictly satisfy the OOS purity guard
+    validated_dates = validate_prospective_certification_dataset(raw_data)
+
+    registry = ModelRegistry(registry_dir=registry_dir)
+    default_evals_dir = os.path.abspath(
+        os.path.join(registry.registry_dir, "..", "evaluations")
+    )
+    resolved_evals_dir = evaluations_dir or default_evals_dir
+
+    champion_model_ids = ["xgboost_h1_v1.0.0", "xgboost_h3_v1.0.0", "random_forest_h5_v1.0.0"]
+    model_artifact_hashes: Dict[str, str] = {}
+
+    for model_id in champion_model_ids:
+        meta = registry.get_metadata(model_id)
+        if not registry.verify_artifact_integrity(model_id):
+            raise EvaluationPreGateFailedError(f"Cryptographic verification failed for champion model '{model_id}'!")
+        model_artifact_hashes[model_id] = meta.artifact_sha256
+
+    guard = EvaluationGuard(
+        experiment_id=experiment_id,
+        evaluations_dir=resolved_evals_dir,
+        dataset_sha256=actual_hash,
+        model_ids=champion_model_ids,
+        model_artifact_hashes=model_artifact_hashes,
+    )
+    guard_rec = guard.start(force_reset=force_reset)
+
+    return {
+        "status": "VALIDATED_PROSPECTIVE_READY",
+        "experiment_id": experiment_id,
+        "guard_state": guard_rec.state,
+        "dataset_sha256": actual_hash,
+        "champion_models": champion_model_ids,
+        "oos_floor_date": CERTIFICATION_OOS_FLOOR_DATE,
+        "validated_session_count": len(validated_dates),
+        "earliest_observation_date": validated_dates[0] if validated_dates else None,
+        "latest_observation_date": validated_dates[-1] if validated_dates else None,
+    }

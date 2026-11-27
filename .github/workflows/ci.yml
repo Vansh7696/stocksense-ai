@@ -145,6 +145,17 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
+      - name: Materialize Approved ML Model Artifacts
+        env:
+          MODEL_STORAGE_BUCKET: ${{ secrets.MODEL_STORAGE_BUCKET }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          MODEL_STORAGE_ENDPOINT_URL: ${{ secrets.MODEL_STORAGE_ENDPOINT_URL }}
+          AWS_REGION: ${{ secrets.AWS_REGION }}
+          MODEL_STORAGE_URL: ${{ secrets.MODEL_STORAGE_URL }}
+          MODEL_STORAGE_TOKEN: ${{ secrets.MODEL_STORAGE_TOKEN }}
+        run: python scripts/fetch_models.py
+
       - name: Run ML Service Test Suite
         env:
           PYTHONPATH: .

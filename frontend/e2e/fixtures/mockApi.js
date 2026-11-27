@@ -214,8 +214,8 @@ export async function setupApiMocks(page) {
     });
   });
 
-  // Stock prices (candles)
-  await page.route(/\/api\/stocks\/(RELIANCE|01931853-9bb6-74b0-a5fc-1b774b789001)\/prices(\?.*)?$/, async (route) => {
+  // Stock prices (candles) — universally intercept all stock identifiers to prevent unquarantined data leakage
+  await page.route(/\/api\/stocks\/[^/]+\/prices(\?.*)?$/, async (route) => {
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -284,6 +284,19 @@ export async function setupApiMocks(page) {
           ],
         },
       }),
+    });
+  });
+}
+
+/**
+ * Safely mocks the stock prices endpoint to serve deterministic, pre-quarantine candle fixtures.
+ */
+export async function mockStockPriceRoute(page, customCandles = mockCandles) {
+  await page.route(/\/api\/stocks\/[^/]+\/prices(\?.*)?$/, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: true, data: { candles: customCandles } }),
     });
   });
 }

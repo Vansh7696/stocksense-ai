@@ -6,7 +6,7 @@ cross-sectional date grouping across all equities, and strict scaler quarantine.
 """
 
 import math
-from typing import Dict, Any, List, Optional, Tuple, Union, Set
+from typing import Dict, Any, List, Optional, Tuple, Union, Set, Sequence
 import numpy as np
 import pandas as pd
 
@@ -43,11 +43,17 @@ class TargetBoundaryLeakageError(SplittingError):
     pass
 
 
-# Canonical boundary constants for Phase 5C.4.3
+class HistoricalDataContaminationError(SplittingError):
+    """Raised when data intended for independent out-of-sample certification contains historical dates preceding the mandatory OOS floor date."""
+    pass
+
+
+# Canonical boundary constants for Phase 5C.4.3 & Phase 6
 MAX_TRAINING_DATE = "2026-03-11"
 MAX_VALIDATION_DATE = "2026-07-13"
 QUARANTINED_TEST_START_DATE = "2026-07-14"
 QUARANTINED_TEST_END_DATE = "2026-11-09"
+CERTIFICATION_OOS_FLOOR_DATE = "2026-11-10"
 APPROVED_EQUITIES: Tuple[str, ...] = ("RELIANCE", "TCS", "INFY", "HDFCBANK", "ICICIBANK")
 
 
@@ -788,3 +794,28 @@ def validate_target_boundaries(
             f"  Sample violating rows: {sample_violations}.\n"
             f"  Targets must be purged so no exit date touches subsequent partitions."
         )
+
+
+def enforce_certification_data_purity(observation_dates: Sequence[str]) -> None:
+    """
+    Guarantees that independent production certification uses strictly
+    unseen post-cutoff market data (dates >= CERTIFICATION_OOS_FLOOR_DATE).
+    Rejects any historical dates with HistoricalDataContaminationError.
+
+    Args:
+        observation_dates: Sequence of calendar date strings or ISO timestamps.
+
+    Raises:
+        ValueError: If observation_dates is empty.
+        HistoricalDataContaminationError: If any date is strictly earlier than CERTIFICATION_OOS_FLOOR_DATE.
+    """
+    if not observation_dates:
+        raise ValueError("observation_dates sequence cannot be empty.")
+
+    for d in observation_dates:
+        _, s_date = normalize_candle_timestamp(d)
+        if s_date < CERTIFICATION_OOS_FLOOR_DATE:
+            raise HistoricalDataContaminationError(
+                f"Certification evaluation rejected: observation date '{s_date}' precedes "
+                f"the mandatory out-of-sample floor date '{CERTIFICATION_OOS_FLOOR_DATE}'."
+            )

@@ -459,6 +459,37 @@ export async function getStockById(req, res, next) {
 }
 
 /**
+ * Resolves effective price query date bounds, applying optional environment date ceiling.
+ *
+ * @param {Date|null} fromDate User-specified start date
+ * @param {Date|null} toDate User-specified end date
+ * @param {string|undefined} maxDateEnv Optional environment variable ceiling
+ * @returns {{ effectiveFromDate: Date|null, effectiveToDate: Date|null, maxServeDate: Date|null }}
+ */
+export function computeEffectivePriceQueryBounds(fromDate, toDate, maxDateEnv = process.env.MARKET_DATA_SERVE_MAX_DATE) {
+  let maxServeDate = null;
+  if (maxDateEnv && typeof maxDateEnv === 'string' && maxDateEnv.trim().length > 0) {
+    const parsed = new Date(maxDateEnv.trim());
+    if (!isNaN(parsed.getTime())) {
+      maxServeDate = parsed;
+    }
+  }
+
+  let effectiveToDate = toDate;
+  if (maxServeDate) {
+    if (!effectiveToDate || effectiveToDate > maxServeDate) {
+      effectiveToDate = maxServeDate;
+    }
+  }
+
+  return {
+    effectiveFromDate: fromDate,
+    effectiveToDate,
+    maxServeDate,
+  };
+}
+
+/**
  * GET /api/stocks/:id/prices
  * Retrieve chronological historical candle records for a stock.
  * Accepts optional ?exchange=NSE|BSE query parameter to disambiguate identical symbols.
@@ -543,13 +574,21 @@ export async function getStockPrices(req, res, next) {
       },
     });
 
+    // Resolve effective date bounds (including optional environment ceiling)
+    const { effectiveFromDate, effectiveToDate, maxServeDate } = computeEffectivePriceQueryBounds(
+      fromDate,
+      toDate,
+      process.env.MARKET_DATA_SERVE_MAX_DATE
+    );
+
     // Build deterministic cache key using resolved unique stock.id (UUID)
     const queryString = buildDeterministicQueryString({
       interval,
-      from: fromDate ? fromDate.toISOString() : undefined,
-      to: toDate ? toDate.toISOString() : undefined,
+      from: effectiveFromDate ? effectiveFromDate.toISOString() : undefined,
+      to: effectiveToDate ? effectiveToDate.toISOString() : undefined,
       page,
       limit,
+      ...(maxServeDate ? { maxCeiling: maxServeDate.toISOString() } : {}),
     });
     const cacheKey = cacheService.buildKey('stocks:prices', `${stock.id}:${queryString}`);
 
@@ -562,10 +601,10 @@ export async function getStockPrices(req, res, next) {
           interval,
         };
 
-        if (fromDate || toDate) {
+        if (effectiveFromDate || effectiveToDate) {
           where.timestamp = {};
-          if (fromDate) where.timestamp.gte = fromDate;
-          if (toDate) where.timestamp.lte = toDate;
+          if (effectiveFromDate) where.timestamp.gte = effectiveFromDate;
+          if (effectiveToDate) where.timestamp.lte = effectiveToDate;
         }
 
         const skip = (page - 1) * limit;
