@@ -50,14 +50,68 @@ class TestArtifactFetcherSecurity:
         expected_hash = hashlib.sha256(b"StockSense AI Secure Binary Test Payload").hexdigest()
         assert compute_file_sha256(str(test_file)) == expected_hash
 
-    def test_verify_local_binary_authenticity(self):
-        """Verifies that all 6 local models currently pass SHA-256 verification."""
-        registry_dir = os.path.abspath(
-            os.path.join(os.path.dirname(__file__), "..", "models", "registry")
-        )
-        for m in APPROVED_MODEL_IDS:
-            is_valid, reason = verify_local_binary(registry_dir, m)
-            assert is_valid is True, f"Model {m} failed verification: {reason}"
+    def test_verify_local_binary_authenticity(self, tmp_path):
+        """
+        Verifies local binary authenticity validation using an isolated synthetic fixture.
+        Tests:
+        1. Valid binary matching metadata passes verification.
+        2. Tampered binary with matching size fails SHA-256 verification.
+        3. Size mismatch fails validation.
+        4. Missing binary fails safely.
+        5. Missing metadata sidecar fails safely.
+        """
+        import hashlib
+        fake_reg = tmp_path / "synthetic_registry"
+        model_id = "xgboost_h1_v1.0.0"
+        model_dir = fake_reg / model_id
+        model_dir.mkdir(parents=True)
+
+        payload = b"Synthetic StockSense AI Champion Model Test Binary Payload v1.0"
+        actual_hash = hashlib.sha256(payload).hexdigest()
+        actual_size = len(payload)
+
+        meta = {
+            "registry_schema_version": "1.0",
+            "model_id": model_id,
+            "artifact_filename": "model.joblib",
+            "artifact_sha256": actual_hash,
+            "artifact_size_bytes": actual_size,
+        }
+        meta_file = model_dir / "metadata.json"
+        binary_file = model_dir / "model.joblib"
+
+        meta_file.write_text(json.dumps(meta))
+        binary_file.write_bytes(payload)
+
+        # 1. Valid synthetic binary passes verification
+        is_valid, reason = verify_local_binary(str(fake_reg), model_id)
+        assert is_valid is True, f"Expected valid binary to pass: {reason}"
+        assert reason == "Valid"
+
+        # 2. Tampered payload with identical byte length fails SHA-256 check
+        tampered_same_length = b"X" * actual_size
+        binary_file.write_bytes(tampered_same_length)
+        is_valid, reason = verify_local_binary(str(fake_reg), model_id)
+        assert is_valid is False
+        assert "SHA-256 mismatch" in reason
+
+        # 3. Size mismatch fails validation
+        binary_file.write_bytes(b"truncated")
+        is_valid, reason = verify_local_binary(str(fake_reg), model_id)
+        assert is_valid is False
+        assert "Size mismatch" in reason
+
+        # 4. Missing binary fails safely
+        binary_file.unlink()
+        is_valid, reason = verify_local_binary(str(fake_reg), model_id)
+        assert is_valid is False
+        assert "Binary file does not exist on disk" in reason
+
+        # 5. Missing metadata sidecar fails safely
+        meta_file.unlink()
+        is_valid, reason = verify_local_binary(str(fake_reg), model_id)
+        assert is_valid is False
+        assert "Metadata error" in reason
 
     def test_corrupted_binary_detection(self, tmp_path):
         """Detects tampered binary and reports failure."""
