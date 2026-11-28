@@ -181,26 +181,92 @@ jobs:
         env:
           MODEL_STORAGE_URL: ${{ secrets.MODEL_STORAGE_URL }}
           MODEL_STORAGE_BUCKET: ${{ secrets.MODEL_STORAGE_BUCKET }}
+          MODEL_STORAGE_ENDPOINT_URL: ${{ secrets.MODEL_STORAGE_ENDPOINT_URL }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        # Selects exactly one storage provider. Only secret NAMES and booleans are
+        # ever printed; secret values never leave the environment.
+        #   r2    : bucket + endpoint URL + access key + secret key (preferred)
+        #   s3    : bucket + access key + secret key, with NO endpoint URL (AWS S3)
+        #   https : MODEL_STORAGE_URL (token optional) when no object storage is complete
+        #   none  : nothing complete -> model-dependent tests are skipped
+        # A configured endpoint URL marks the setup as R2, so incomplete R2
+        # credentials are never reinterpreted as an AWS S3 configuration.
         run: |
-          if [ -n "${MODEL_STORAGE_URL}" ] || [ -n "${MODEL_STORAGE_BUCKET}" ]; then
-            echo "configured=true" >> "$GITHUB_OUTPUT"
-            echo "Secure model storage credentials found."
-          else
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "::notice ::Secure model storage credentials not configured. Downstream model-dependent integration tests will be skipped."
+          has() { [ -n "${!1}" ]; }
+
+          R2_COMPLETE="false"
+          S3_COMPLETE="false"
+          if has MODEL_STORAGE_BUCKET && has AWS_ACCESS_KEY_ID && has AWS_SECRET_ACCESS_KEY; then
+            if has MODEL_STORAGE_ENDPOINT_URL; then
+              R2_COMPLETE="true"
+            else
+              S3_COMPLETE="true"
+            fi
           fi
 
+          if [ "${R2_COMPLETE}" = "true" ]; then
+            PROVIDER="r2"
+          elif [ "${S3_COMPLETE}" = "true" ]; then
+            PROVIDER="s3"
+          elif has MODEL_STORAGE_URL; then
+            PROVIDER="https"
+          else
+            PROVIDER="none"
+          fi
+
+          # Warn (names only) about partial object-storage settings that were ignored.
+          if [ "${PROVIDER}" != "r2" ] && [ "${PROVIDER}" != "s3" ]; then
+            MISSING=""
+            ANY_SET="false"
+            for name in MODEL_STORAGE_BUCKET AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY MODEL_STORAGE_ENDPOINT_URL; do
+              if has "${name}"; then ANY_SET="true"; elif [ "${name}" != "MODEL_STORAGE_ENDPOINT_URL" ]; then MISSING="${MISSING} ${name}"; fi
+            done
+            if [ "${ANY_SET}" = "true" ]; then
+              echo "::warning ::Incomplete object-storage credentials ignored (missing:${MISSING}). Selected provider: ${PROVIDER}."
+            fi
+          fi
+
+          echo "provider=${PROVIDER}" >> "$GITHUB_OUTPUT"
+
+          if [ "${PROVIDER}" != "none" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+            echo "Complete secure model storage credentials detected. Selected provider: ${PROVIDER}."
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice ::Complete secure model storage credentials not configured. Downstream model-dependent integration tests will be skipped."
+          fi
+
+      # Least privilege: each variable is passed only when the selected provider
+      # uses it; everything else is an empty string and is unset before running.
+      # The script exits non-zero if any artifact cannot be downloaded and
+      # SHA-256-verified from the selected provider (fail-closed, no cross-provider fallback).
       - name: Materialize Approved ML Model Artifacts
         if: steps.check-secrets.outputs.configured == 'true'
         env:
-          MODEL_STORAGE_BUCKET: ${{ secrets.MODEL_STORAGE_BUCKET }}
-          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          MODEL_STORAGE_ENDPOINT_URL: ${{ secrets.MODEL_STORAGE_ENDPOINT_URL }}
-          AWS_REGION: ${{ secrets.AWS_REGION }}
-          MODEL_STORAGE_URL: ${{ secrets.MODEL_STORAGE_URL }}
-          MODEL_STORAGE_TOKEN: ${{ secrets.MODEL_STORAGE_TOKEN }}
-        run: python scripts/fetch_models.py
+          STORAGE_PROVIDER: ${{ steps.check-secrets.outputs.provider }}
+          MODEL_STORAGE_BUCKET: ${{ (steps.check-secrets.outputs.provider == 'r2' || steps.check-secrets.outputs.provider == 's3') && secrets.MODEL_STORAGE_BUCKET || '' }}
+          AWS_ACCESS_KEY_ID: ${{ (steps.check-secrets.outputs.provider == 'r2' || steps.check-secrets.outputs.provider == 's3') && secrets.AWS_ACCESS_KEY_ID || '' }}
+          AWS_SECRET_ACCESS_KEY: ${{ (steps.check-secrets.outputs.provider == 'r2' || steps.check-secrets.outputs.provider == 's3') && secrets.AWS_SECRET_ACCESS_KEY || '' }}
+          AWS_REGION: ${{ (steps.check-secrets.outputs.provider == 'r2' || steps.check-secrets.outputs.provider == 's3') && secrets.AWS_REGION || '' }}
+          MODEL_STORAGE_ENDPOINT_URL: ${{ steps.check-secrets.outputs.provider == 'r2' && secrets.MODEL_STORAGE_ENDPOINT_URL || '' }}
+          MODEL_STORAGE_URL: ${{ steps.check-secrets.outputs.provider == 'https' && secrets.MODEL_STORAGE_URL || '' }}
+          MODEL_STORAGE_TOKEN: ${{ steps.check-secrets.outputs.provider == 'https' && secrets.MODEL_STORAGE_TOKEN || '' }}
+        run: |
+          case "${STORAGE_PROVIDER}" in
+            r2|s3|https) ;;
+            *) echo "::error ::Unexpected storage provider selection."; exit 1 ;;
+          esac
+
+          # Empty values must be unset: boto3 rejects an empty endpoint URL, and
+          # an unset secret arrives here as an empty string.
+          for name in MODEL_STORAGE_BUCKET AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_REGION \
+                      MODEL_STORAGE_ENDPOINT_URL MODEL_STORAGE_URL MODEL_STORAGE_TOKEN; do
+            if [ -z "${!name}" ]; then unset "${name}"; fi
+          done
+
+          echo "Materializing model artifacts via provider: ${STORAGE_PROVIDER}"
+          python scripts/fetch_models.py
 
       - name: Run ML Model-Dependent Integration Test Suites
         if: steps.check-secrets.outputs.configured == 'true'
@@ -222,7 +288,7 @@ jobs:
         run: |
           echo "=========================================================================="
           echo "NOTICE: Model-dependent integration tests were SKIPPED (not verified)."
-          echo "Reason: MODEL_STORAGE_URL or MODEL_STORAGE_BUCKET secret is not configured."
+          echo "Reason: Complete secure model storage credentials (R2/S3 or HTTPS) are not configured."
           echo "The following tests require authentic materialized model binaries:"
           echo "  - test_advanced_models.py"
           echo "  - test_advanced_tuning.py"

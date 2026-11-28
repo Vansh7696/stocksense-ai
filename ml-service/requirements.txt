@@ -18,6 +18,9 @@ scipy>=1.14.0
 pytest>=8.3.0
 pytest-asyncio>=0.24.0
 
+# Cloud & Storage
+boto3>=1.34.0
+
 # Machine Learning & AI (Prepared for Future Phases)
 scikit-learn>=1.5.0
 xgboost>=2.1.0

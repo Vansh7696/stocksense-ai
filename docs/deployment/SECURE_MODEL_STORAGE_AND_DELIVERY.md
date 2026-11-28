@@ -35,19 +35,47 @@ The StockSense AI repository (`https://github.com/Vansh7696/stocksense-ai`) is *
 
 ### Recommended Option: Cloudflare R2 or AWS S3 (Private Bucket)
 - **Object Storage Path Structure:**
+  Canonical object key: `models/registry/{model_id}/model.joblib`
   ```
   s3://stocksense-models-private/
-    ├── xgboost_h1_v1.0.0/model.joblib
-    ├── xgboost_h3_v1.0.0/model.joblib
-    ├── random_forest_h5_v1.0.0/model.joblib
-    ├── logistic_regression_h1_v1.0.0/model.joblib
-    ├── logistic_regression_h3_v1.0.0/model.joblib
-    └── logistic_regression_h5_v1.0.0/model.joblib
+    └── models/
+        └── registry/
+            ├── xgboost_h1_v1.0.0/model.joblib
+            ├── xgboost_h3_v1.0.0/model.joblib
+            ├── random_forest_h5_v1.0.0/model.joblib
+            ├── logistic_regression_h1_v1.0.0/model.joblib
+            ├── logistic_regression_h3_v1.0.0/model.joblib
+            └── logistic_regression_h5_v1.0.0/model.joblib
   ```
-- **Access Policy:**
-  - Public access block: **Enabled (All public access strictly disabled)**.
-  - IAM Policy: Read-only `s3:GetObject` on the bucket.
+- **Access Policy (both providers):**
+  - Public access: **Disabled** (no public bucket, no public `r2.dev` URL, no public ACLs).
+  - Credentials are **read-only** and scoped to this one bucket. They must never grant write, delete or list access to other buckets.
   - Zero egress fees if using Cloudflare R2; minimal tier on AWS S3 (201 KB payload).
+
+#### AWS S3: IAM Permissions
+Attach a policy like this to a dedicated IAM user (or role) used only for model delivery:
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ReadApprovedModelArtifacts",
+      "Effect": "Allow",
+      "Action": "s3:GetObject",
+      "Resource": "arn:aws:s3:::stocksense-models-private/models/registry/*"
+    }
+  ]
+}
+```
+- `s3:GetObject` is sufficient. The download also issues a `HEAD` request, which is authorized by `s3:GetObject`.
+- Keep S3 Block Public Access enabled on the bucket.
+
+#### Cloudflare R2: API Token Permissions
+R2 does not use AWS IAM policies or ARNs. Create an **R2 API token** (R2 → Manage R2 API Tokens) with:
+- Permission: **Object Read only**.
+- Scope: **Apply to specific buckets only** → `stocksense-models-private`.
+- The token's **Access Key ID** and **Secret Access Key** become `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. The account's S3 API endpoint (`https://<account_id>.r2.cloudflarestorage.com`) becomes `MODEL_STORAGE_ENDPOINT_URL`.
+- Do not use an "Admin Read & Write" token, an account-wide token, or a Cloudflare global API key.
 
 ---
 
@@ -55,39 +83,65 @@ The StockSense AI repository (`https://github.com/Vansh7696/stocksense-ai`) is *
 
 ### For GitHub Actions CI (`Settings -> Secrets and variables -> Actions`)
 
-Configure **either** S3 credentials **or** an authenticated HTTPS endpoint:
+CI picks **exactly one** provider, in this order of precedence:
 
-#### Option A: S3 / Cloudflare R2 Credentials
-| Secret Name | Description | Example / Note |
-| :--- | :--- | :--- |
-| `MODEL_STORAGE_BUCKET` | Name of the private bucket | `stocksense-models-private` |
-| `AWS_ACCESS_KEY_ID` | Read-only access key ID | `AKIA...` or R2 Token ID |
-| `AWS_SECRET_ACCESS_KEY` | Read-only secret access key | Sensitive |
-| `MODEL_STORAGE_ENDPOINT_URL` | Endpoint URL (for Cloudflare R2 or MinIO) | `https://<id>.r2.cloudflarestorage.com` |
-| `AWS_REGION` | Storage region | `us-east-1` or `auto` |
+| Precedence | Provider | Required secrets | Optional secrets |
+| :--- | :--- | :--- | :--- |
+| 1 | **Cloudflare R2** | `MODEL_STORAGE_BUCKET`, `MODEL_STORAGE_ENDPOINT_URL`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | `AWS_REGION` (use `auto`) |
+| 2 | **AWS S3** | `MODEL_STORAGE_BUCKET`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and **no** `MODEL_STORAGE_ENDPOINT_URL` | `AWS_REGION` (defaults to `us-east-1`) |
+| 3 | **HTTPS** | `MODEL_STORAGE_URL` | `MODEL_STORAGE_TOKEN` |
+| — | none | — | — |
 
-#### Option B: Authenticated REST / HTTPS Endpoint
-| Secret Name | Description | Example / Note |
-| :--- | :--- | :--- |
-| `MODEL_STORAGE_URL` | Base HTTPS URL serving artifacts | `https://models.internal.stocksense.ai` |
-| `MODEL_STORAGE_TOKEN` | Bearer token for authentication | Sensitive auth token |
+Selection rules:
+- **R2 and AWS S3 are told apart by `MODEL_STORAGE_ENDPOINT_URL`.** If it is set, the setup is treated as R2 and needs all four R2 secrets. Incomplete R2 credentials are never reinterpreted as AWS S3.
+- **Incomplete object-storage credentials are ignored, never partially used.** CI emits a warning that names the missing secrets (never their values). It then falls back to HTTPS if `MODEL_STORAGE_URL` is set, and otherwise selects none.
+- **None selected:** materialization and the model-dependent integration suites are skipped, and the job prints an explicit "SKIPPED (not verified)" notice.
+- **Fail-closed:** once a provider is selected, every one of the six artifacts must download from it and pass byte-count and SHA-256 verification, or the job fails. CI never falls back to another provider after a failed download.
+- **Least privilege:** the materialization step only receives the variables the selected provider uses. For example, the HTTPS path never receives AWS/R2 keys, and the object-storage path never receives the HTTPS token. Variables left empty are unset before `fetch_models.py` runs.
+
+#### Secret reference
+| Secret Name | Used by | Description | Example / Note |
+| :--- | :--- | :--- | :--- |
+| `MODEL_STORAGE_BUCKET` | R2, S3 | Name of the private bucket | `stocksense-models-private` |
+| `AWS_ACCESS_KEY_ID` | R2, S3 | Read-only access key ID | IAM access key ID, or R2 token Access Key ID |
+| `AWS_SECRET_ACCESS_KEY` | R2, S3 | Read-only secret access key | Sensitive |
+| `MODEL_STORAGE_ENDPOINT_URL` | R2 only | S3 API endpoint. **Leave unset for AWS S3.** | `https://<account_id>.r2.cloudflarestorage.com` |
+| `AWS_REGION` | R2, S3 (optional) | Storage region | `auto` for R2; bucket region for S3 |
+| `MODEL_STORAGE_URL` | HTTPS | Base HTTPS URL serving `{model_id}/model.joblib` | `https://models.internal.stocksense.ai` |
+| `MODEL_STORAGE_TOKEN` | HTTPS (optional) | Bearer token for authentication | Sensitive auth token |
 
 ---
 
 ## 5. Artifact Materialization & Lifecycle
 
 ### In GitHub Actions Workflow (`.github/workflows/ci.yml`)
-Prior to running the ML service test suite:
+The `ml-service-test` job runs two steps before the model-dependent test suites. This is an abridged excerpt; `.github/workflows/ci.yml` is authoritative.
 ```yaml
-      - name: Materialize Approved ML Model Artifacts
+      - name: Check Model Storage Secret Configuration
+        id: check-secrets
         env:
+          MODEL_STORAGE_URL: ${{ secrets.MODEL_STORAGE_URL }}
           MODEL_STORAGE_BUCKET: ${{ secrets.MODEL_STORAGE_BUCKET }}
+          MODEL_STORAGE_ENDPOINT_URL: ${{ secrets.MODEL_STORAGE_ENDPOINT_URL }}
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          MODEL_STORAGE_ENDPOINT_URL: ${{ secrets.MODEL_STORAGE_ENDPOINT_URL }}
-          MODEL_STORAGE_URL: ${{ secrets.MODEL_STORAGE_URL }}
-          MODEL_STORAGE_TOKEN: ${{ secrets.MODEL_STORAGE_TOKEN }}
         run: |
+          # Emits provider=r2|s3|https|none and configured=true|false
+          # using the precedence rules above. Prints names and booleans only.
+
+      - name: Materialize Approved ML Model Artifacts
+        if: steps.check-secrets.outputs.configured == 'true'
+        env:
+          STORAGE_PROVIDER: ${{ steps.check-secrets.outputs.provider }}
+          MODEL_STORAGE_BUCKET: ${{ (steps.check-secrets.outputs.provider == 'r2' || steps.check-secrets.outputs.provider == 's3') && secrets.MODEL_STORAGE_BUCKET || '' }}
+          AWS_ACCESS_KEY_ID: ${{ (steps.check-secrets.outputs.provider == 'r2' || steps.check-secrets.outputs.provider == 's3') && secrets.AWS_ACCESS_KEY_ID || '' }}
+          AWS_SECRET_ACCESS_KEY: ${{ (steps.check-secrets.outputs.provider == 'r2' || steps.check-secrets.outputs.provider == 's3') && secrets.AWS_SECRET_ACCESS_KEY || '' }}
+          AWS_REGION: ${{ (steps.check-secrets.outputs.provider == 'r2' || steps.check-secrets.outputs.provider == 's3') && secrets.AWS_REGION || '' }}
+          MODEL_STORAGE_ENDPOINT_URL: ${{ steps.check-secrets.outputs.provider == 'r2' && secrets.MODEL_STORAGE_ENDPOINT_URL || '' }}
+          MODEL_STORAGE_URL: ${{ steps.check-secrets.outputs.provider == 'https' && secrets.MODEL_STORAGE_URL || '' }}
+          MODEL_STORAGE_TOKEN: ${{ steps.check-secrets.outputs.provider == 'https' && secrets.MODEL_STORAGE_TOKEN || '' }}
+        run: |
+          # Unsets empty variables (boto3 rejects an empty endpoint URL), then:
           python scripts/fetch_models.py
 ```
 
