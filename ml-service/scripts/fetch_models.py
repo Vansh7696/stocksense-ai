@@ -14,10 +14,12 @@ Security Properties:
 
 import os
 import sys
+import re
 import json
 import hashlib
 import tempfile
 import argparse
+import urllib.parse
 import urllib.request
 import urllib.error
 from typing import Dict, List, Optional, Tuple, Any
@@ -40,6 +42,75 @@ DEFAULT_REGISTRY_DIR = os.path.abspath(
 class ArtifactSecurityError(Exception):
     """Raised when an artifact fails security, integrity, or authorization checks."""
     pass
+
+
+class StorageConfigurationError(ArtifactSecurityError):
+    """Raised when the selected storage provider is misconfigured. Messages never contain secret values."""
+    pass
+
+
+_HOSTNAME_LABEL = re.compile(r"^(?!-)[A-Za-z0-9-]{1,63}(?<!-)$")
+_LOOPBACK_HOSTS = {"localhost", "127.0.0.1", "::1"}
+
+
+def normalize_storage_endpoint(raw: Optional[str]) -> Optional[str]:
+    """
+    Validates an S3-compatible endpoint URL (e.g. Cloudflare R2) and returns it in
+    canonical form 'https://<host>[:port]'. Returns None when no endpoint is set
+    (plain AWS S3). Only surrounding whitespace (a common copy-paste artifact) is
+    removed; anything else that is malformed raises StorageConfigurationError with a
+    description of the problem that never echoes the value itself.
+    """
+    if raw is None:
+        return None
+    value = raw.strip()
+    if not value:
+        return None
+
+    hint = "Expected format: https://<ACCOUNT_ID>.r2.cloudflarestorage.com"
+    if value[0] in "\"'" or value[-1] in "\"'":
+        raise StorageConfigurationError(
+            f"MODEL_STORAGE_ENDPOINT_URL is wrapped in quotes; remove the quotes. {hint}"
+        )
+    if any(ch.isspace() for ch in value):
+        raise StorageConfigurationError(
+            f"MODEL_STORAGE_ENDPOINT_URL contains spaces or line breaks inside it. {hint}"
+        )
+    if "://" not in value:
+        raise StorageConfigurationError(
+            f"MODEL_STORAGE_ENDPOINT_URL is missing the 'https://' prefix. {hint}"
+        )
+
+    parts = urllib.parse.urlsplit(value)
+    try:
+        hostname = parts.hostname
+        port = parts.port
+    except ValueError:
+        hostname, port = None, None
+
+    if parts.username is not None or parts.password is not None:
+        raise StorageConfigurationError(
+            "MODEL_STORAGE_ENDPOINT_URL must not embed credentials; use AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY."
+        )
+    if not hostname or not all(_HOSTNAME_LABEL.match(label) for label in hostname.rstrip(".").split(".")):
+        if hostname not in _LOOPBACK_HOSTS:
+            raise StorageConfigurationError(
+                f"MODEL_STORAGE_ENDPOINT_URL does not contain a valid host name "
+                f"(placeholders such as <ACCOUNT_ID> must be replaced). {hint}"
+            )
+    scheme = parts.scheme.lower()
+    if scheme != "https" and not (scheme == "http" and hostname in _LOOPBACK_HOSTS):
+        raise StorageConfigurationError(
+            f"MODEL_STORAGE_ENDPOINT_URL must use https:// (http:// is only allowed for localhost). {hint}"
+        )
+    if parts.path not in ("", "/") or parts.query or parts.fragment:
+        raise StorageConfigurationError(
+            "MODEL_STORAGE_ENDPOINT_URL must be the account endpoint only, without a bucket name or path; "
+            f"the bucket belongs in MODEL_STORAGE_BUCKET. {hint}"
+        )
+
+    host = f"[{hostname}]" if ":" in hostname else hostname
+    return f"{scheme}://{host}" + (f":{port}" if port else "")
 
 
 def compute_file_sha256(file_path: str) -> str:
@@ -254,19 +325,37 @@ def materialize_all_models(
 
     s3_client = None
     if s3_bucket:
+        # Object storage is the selected provider: any setup failure is fatal (fail-closed).
+        # Never degrade to another provider, and never echo configuration values.
         try:
-            import boto3
-            endpoint_url = os.environ.get("MODEL_STORAGE_ENDPOINT_URL")
-            region_name = os.environ.get("AWS_REGION") or os.environ.get("MODEL_STORAGE_REGION", "us-east-1")
-            s3_client = boto3.client(
-                "s3",
-                endpoint_url=endpoint_url,
-                region_name=region_name,
+            endpoint_url = normalize_storage_endpoint(os.environ.get("MODEL_STORAGE_ENDPOINT_URL"))
+            region_name = (
+                (os.environ.get("AWS_REGION") or "").strip()
+                or (os.environ.get("MODEL_STORAGE_REGION") or "").strip()
+                or "us-east-1"
             )
-        except ImportError:
-            print("  [WARN] boto3 not installed; S3 bucket access requires boto3 package.")
-        except Exception as exc:
-            print(f"  [WARN] Failed to initialize S3 client: {exc}")
+            try:
+                import boto3
+            except ImportError as exc:
+                raise StorageConfigurationError(
+                    "boto3 is not installed; S3/R2 bucket access requires the boto3 package."
+                ) from exc
+            try:
+                s3_client = boto3.client(
+                    "s3",
+                    endpoint_url=endpoint_url,
+                    region_name=region_name,
+                )
+            except Exception as exc:
+                raise StorageConfigurationError(
+                    f"Failed to initialize the S3/R2 client ({type(exc).__name__}). "
+                    "Check MODEL_STORAGE_ENDPOINT_URL and AWS_REGION."
+                ) from None
+        except StorageConfigurationError as exc:
+            print(f"  [ERROR] Storage configuration error: {exc}")
+            print("-" * 75)
+            print(f"Materialization Summary: 0/{len(APPROVED_MODEL_IDS)} models verified and ready.")
+            return False
 
     success_count = 0
     for m in APPROVED_MODEL_IDS:

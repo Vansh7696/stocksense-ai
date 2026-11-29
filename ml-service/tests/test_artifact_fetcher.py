@@ -19,6 +19,8 @@ from scripts.fetch_models import (
     download_artifact,
     materialize_model,
     materialize_all_models,
+    normalize_storage_endpoint,
+    StorageConfigurationError,
 )
 
 
@@ -400,3 +402,172 @@ class TestMockedR2Delivery:
         assert materialize_all_models(registry_dir=str(tmp_path)) is False
         assert not (tmp_path / missing / "model.joblib").exists()
         assert _staging_leftovers(tmp_path / missing) == []
+
+
+# ---------------------------------------------------------------------------
+# Regression: CI run 46160622183 failed with
+#   "[WARN] Failed to initialize S3 client: Invalid endpoint: ***"
+# followed by a misleading "No secure storage backend configured".
+# A malformed MODEL_STORAGE_ENDPOINT_URL must be diagnosed precisely, without
+# echoing its value, and must stop materialization immediately (fail-closed).
+# ---------------------------------------------------------------------------
+
+FAKE_ACCOUNT = "0123456789abcdef0123456789abcdef"
+FAKE_R2_ENDPOINT = f"https://{FAKE_ACCOUNT}.r2.cloudflarestorage.com"
+
+
+class TestStorageEndpointValidation:
+    """Validates normalization and diagnostics for MODEL_STORAGE_ENDPOINT_URL."""
+
+    @pytest.mark.parametrize(
+        "raw, expected",
+        [
+            (None, None),
+            ("", None),
+            ("   ", None),
+            (FAKE_R2_ENDPOINT, FAKE_R2_ENDPOINT),
+            (FAKE_R2_ENDPOINT + "/", FAKE_R2_ENDPOINT),
+            (FAKE_R2_ENDPOINT + "\n", FAKE_R2_ENDPOINT),
+            ("  " + FAKE_R2_ENDPOINT + "  ", FAKE_R2_ENDPOINT),
+            (f"HTTPS://{FAKE_ACCOUNT}.r2.cloudflarestorage.com", FAKE_R2_ENDPOINT),
+            (f"https://{FAKE_ACCOUNT}.eu.r2.cloudflarestorage.com", f"https://{FAKE_ACCOUNT}.eu.r2.cloudflarestorage.com"),
+            ("http://localhost:9000", "http://localhost:9000"),
+        ],
+        ids=[
+            "unset", "empty", "whitespace-only", "canonical", "trailing-slash", "trailing-newline",
+            "surrounding-spaces", "uppercase-scheme", "eu-jurisdiction", "local-minio",
+        ],
+    )
+    def test_valid_endpoints_are_normalized(self, raw, expected):
+        assert normalize_storage_endpoint(raw) == expected
+
+    @pytest.mark.parametrize(
+        "raw, expected_problem",
+        [
+            (f"{FAKE_ACCOUNT}.r2.cloudflarestorage.com", "missing the 'https://' prefix"),
+            (FAKE_ACCOUNT, "missing the 'https://' prefix"),
+            (f'"{FAKE_R2_ENDPOINT}"', "wrapped in quotes"),
+            (f"'{FAKE_R2_ENDPOINT}'", "wrapped in quotes"),
+            (f"https://{FAKE_ACCOUNT}. r2.cloudflarestorage.com", "spaces or line breaks"),
+            ("https://<ACCOUNT_ID>.r2.cloudflarestorage.com", "valid host name"),
+            (f"http://{FAKE_ACCOUNT}.r2.cloudflarestorage.com", "must use https://"),
+            (f"{FAKE_R2_ENDPOINT}/stocksense-models-private", "without a bucket name or path"),
+            (f"{FAKE_R2_ENDPOINT}?x=1", "without a bucket name or path"),
+            (f"https://user:pass@{FAKE_ACCOUNT}.r2.cloudflarestorage.com", "must not embed credentials"),
+        ],
+        ids=[
+            "no-scheme", "account-id-only", "double-quoted", "single-quoted", "inner-space",
+            "unreplaced-placeholder", "plain-http", "bucket-in-path", "query-string", "embedded-credentials",
+        ],
+    )
+    def test_malformed_endpoints_are_rejected_without_echoing_value(self, raw, expected_problem):
+        with pytest.raises(StorageConfigurationError, match=expected_problem) as excinfo:
+            normalize_storage_endpoint(raw)
+        message = str(excinfo.value)
+        assert FAKE_ACCOUNT not in message
+        assert "user:pass" not in message
+
+    def test_storage_configuration_error_is_a_security_error(self):
+        """Callers that catch ArtifactSecurityError still catch configuration failures."""
+        assert issubclass(StorageConfigurationError, ArtifactSecurityError)
+
+
+class TestSelectedProviderFailsClosed:
+    """A misconfigured object-storage provider stops materialization immediately."""
+
+    def _configure_r2_env(self, monkeypatch, endpoint):
+        monkeypatch.setenv("MODEL_STORAGE_BUCKET", FAKE_BUCKET)
+        monkeypatch.setenv("MODEL_STORAGE_ENDPOINT_URL", endpoint)
+        monkeypatch.setenv("AWS_REGION", "auto")
+        monkeypatch.setenv("AWS_ACCESS_KEY_ID", "placeholder-access-key-id")
+        monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "placeholder-secret-access-key")
+
+    def test_malformed_endpoint_aborts_before_client_creation(
+        self, tmp_path, isolated_storage, monkeypatch, capsys
+    ):
+        """Reproduces the CI failure: endpoint without https:// is rejected up front, clearly."""
+        _write_synthetic_registry(tmp_path, APPROVED_MODEL_IDS)
+        created = []
+        monkeypatch.setitem(
+            sys.modules, "boto3", types.SimpleNamespace(client=lambda *a, **k: created.append(k))
+        )
+        self._configure_r2_env(monkeypatch, f"{FAKE_ACCOUNT}.r2.cloudflarestorage.com")
+        # An HTTPS URL is also present; it must NOT be used as a fallback.
+        monkeypatch.setenv("MODEL_STORAGE_URL", "https://synthetic-https.invalid")
+
+        assert materialize_all_models(registry_dir=str(tmp_path)) is False
+
+        out = capsys.readouterr().out
+        assert created == []
+        assert "missing the 'https://' prefix" in out
+        assert "0/6 models verified" in out
+        assert "No secure storage backend configured" not in out
+        assert FAKE_ACCOUNT not in out
+        for model_id in APPROVED_MODEL_IDS:
+            assert not (tmp_path / model_id / "model.joblib").exists()
+
+    def test_client_initialization_failure_is_fatal_and_redacted(
+        self, tmp_path, isolated_storage, monkeypatch, capsys
+    ):
+        """If boto3 itself rejects the configuration, fail closed and never print its message."""
+        _write_synthetic_registry(tmp_path, APPROVED_MODEL_IDS)
+
+        def exploding_client(*args, **kwargs):
+            raise ValueError(f"Invalid endpoint: {kwargs.get('endpoint_url')}")
+
+        monkeypatch.setitem(sys.modules, "boto3", types.SimpleNamespace(client=exploding_client))
+        self._configure_r2_env(monkeypatch, FAKE_R2_ENDPOINT)
+        monkeypatch.setenv("MODEL_STORAGE_URL", "https://synthetic-https.invalid")
+
+        assert materialize_all_models(registry_dir=str(tmp_path)) is False
+
+        out = capsys.readouterr().out
+        assert "Failed to initialize the S3/R2 client (ValueError)" in out
+        assert FAKE_ACCOUNT not in out
+        assert "No secure storage backend configured" not in out
+
+    def test_missing_boto3_is_fatal(self, tmp_path, isolated_storage, monkeypatch, capsys):
+        """A configured bucket without boto3 installed is an error, not a silent degrade."""
+        _write_synthetic_registry(tmp_path, APPROVED_MODEL_IDS)
+        monkeypatch.setitem(sys.modules, "boto3", None)  # makes `import boto3` raise ImportError
+        self._configure_r2_env(monkeypatch, FAKE_R2_ENDPOINT)
+
+        assert materialize_all_models(registry_dir=str(tmp_path)) is False
+        assert "boto3 is not installed" in capsys.readouterr().out
+
+    def test_trailing_newline_in_endpoint_secret_is_tolerated(
+        self, tmp_path, isolated_storage, monkeypatch
+    ):
+        """A secret pasted with a trailing newline/space reaches boto3 in canonical form and succeeds."""
+        payloads = _write_synthetic_registry(tmp_path, APPROVED_MODEL_IDS)
+        client = FakeS3Client({(FAKE_BUCKET, _r2_key(m)): p for m, p in payloads.items()})
+        client_kwargs = []
+
+        def fake_client(service_name, **kwargs):
+            client_kwargs.append(kwargs)
+            return client
+
+        monkeypatch.setitem(sys.modules, "boto3", types.SimpleNamespace(client=fake_client))
+        self._configure_r2_env(monkeypatch, FAKE_R2_ENDPOINT + " \n")
+        monkeypatch.setenv("AWS_REGION", "auto\n")
+
+        assert materialize_all_models(registry_dir=str(tmp_path)) is True
+        assert client_kwargs == [{"endpoint_url": FAKE_R2_ENDPOINT, "region_name": "auto"}]
+
+    def test_plain_aws_s3_still_uses_default_endpoint(self, tmp_path, isolated_storage, monkeypatch):
+        """AWS S3 (no endpoint configured) still builds a client with endpoint_url=None."""
+        payloads = _write_synthetic_registry(tmp_path, APPROVED_MODEL_IDS)
+        client = FakeS3Client({(FAKE_BUCKET, _r2_key(m)): p for m, p in payloads.items()})
+        client_kwargs = []
+
+        def fake_client(service_name, **kwargs):
+            client_kwargs.append(kwargs)
+            return client
+
+        monkeypatch.setitem(sys.modules, "boto3", types.SimpleNamespace(client=fake_client))
+        monkeypatch.setenv("MODEL_STORAGE_BUCKET", FAKE_BUCKET)
+        monkeypatch.setenv("AWS_ACCESS_KEY_ID", "placeholder-access-key-id")
+        monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "placeholder-secret-access-key")
+
+        assert materialize_all_models(registry_dir=str(tmp_path)) is True
+        assert client_kwargs == [{"endpoint_url": None, "region_name": "us-east-1"}]

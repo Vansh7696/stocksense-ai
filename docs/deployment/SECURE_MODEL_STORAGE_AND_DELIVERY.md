@@ -77,6 +77,14 @@ R2 does not use AWS IAM policies or ARNs. Create an **R2 API token** (R2 → Man
 - The token's **Access Key ID** and **Secret Access Key** become `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. The account's S3 API endpoint (`https://<account_id>.r2.cloudflarestorage.com`) becomes `MODEL_STORAGE_ENDPOINT_URL`.
 - Do not use an "Admin Read & Write" token, an account-wide token, or a Cloudflare global API key.
 
+**`MODEL_STORAGE_ENDPOINT_URL` must be exactly** `https://<ACCOUNT_ID>.r2.cloudflarestorage.com`. Use the 32-character account ID from the Cloudflare dashboard, and `https://<ACCOUNT_ID>.eu.r2.cloudflarestorage.com` for EU-jurisdiction buckets. `fetch_models.py` validates this before connecting and stops with a specific error (never showing the value) if the endpoint:
+- is missing the `https://` prefix, or is only the account ID
+- is wrapped in quotes, or contains spaces inside it
+- still contains a placeholder such as `<ACCOUNT_ID>`
+- ends with the bucket name or any other path. The bucket-details page in Cloudflare shows a URL ending in `/stocksense-models-private`; remove that part, because the bucket goes in `MODEL_STORAGE_BUCKET`.
+
+Leading or trailing spaces and line breaks from copy-paste are trimmed automatically.
+
 ---
 
 ## 4. Required Secrets & Configuration
