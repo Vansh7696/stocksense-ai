@@ -113,6 +113,124 @@ def normalize_storage_endpoint(raw: Optional[str]) -> Optional[str]:
     return f"{scheme}://{host}" + (f":{port}" if port else "")
 
 
+R2_HOST_SUFFIX = ".r2.cloudflarestorage.com"
+R2_ALLOWED_REGIONS = {"auto", "us-east-1"}  # R2 treats us-east-1 as an alias of auto
+_HEX = re.compile(r"^[0-9a-fA-F]+$")
+_R2_BUCKET_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$")
+
+
+class StorageAccessError(ArtifactSecurityError):
+    """Raised when the storage service rejects a request. Messages are sanitized."""
+    pass
+
+
+def is_r2_endpoint(endpoint_url: Optional[str]) -> bool:
+    """True when a normalized endpoint points at Cloudflare R2's S3 API."""
+    if not endpoint_url:
+        return False
+    hostname = (urllib.parse.urlsplit(endpoint_url).hostname or "").lower()
+    return hostname.endswith(R2_HOST_SUFFIX)
+
+
+def redacted_endpoint_host(endpoint_url: Optional[str]) -> str:
+    """Endpoint host with the R2 account ID replaced, safe to print in public CI logs."""
+    if not endpoint_url:
+        return "(AWS S3 default endpoint)"
+    hostname = (urllib.parse.urlsplit(endpoint_url).hostname or "").lower()
+    if hostname.endswith(R2_HOST_SUFFIX):
+        account, _, rest = hostname.partition(".")
+        return f"<account-id:{len(account)} chars>.{rest}"
+    return hostname
+
+
+def validate_r2_settings(bucket: str, region: str) -> None:
+    """
+    Enforces Cloudflare R2's documented rules for the bucket name and S3 signing region.
+    Violations make R2 reply '400 Bad Request', which a HEAD request cannot explain, so they
+    are fatal here. Messages describe the problem but never include the values.
+    """
+    if not _R2_BUCKET_NAME.match(bucket):
+        raise StorageConfigurationError(
+            f"MODEL_STORAGE_BUCKET is not a valid R2 bucket name ({len(bucket)} chars). R2 bucket names are "
+            "3-63 characters of lowercase letters, digits and hyphens, starting and ending with a letter or "
+            "digit. Use only the bucket name (e.g. stocksense-models-private), without 's3://', a URL or slashes."
+        )
+    if region not in R2_ALLOWED_REGIONS:
+        raise StorageConfigurationError(
+            "AWS_REGION is not valid for Cloudflare R2. Set it to 'auto' (or delete the secret; 'auto' is "
+            "then used automatically)."
+        )
+
+
+def clean_credential(raw: Optional[str]) -> str:
+    """
+    Normalizes an access credential value consistently with the uploader:
+    - Strips surrounding whitespace.
+    - Strips one matching pair of outer single or double quotes (common copy-paste artifact),
+      then strips surrounding whitespace inside those quotes.
+    - Preserves all internal characters (including internal quotes) verbatim.
+    """
+    if not raw:
+        return ""
+    val = raw.strip()
+    if len(val) >= 2 and ((val[0] == '"' and val[-1] == '"') or (val[0] == "'" and val[-1] == "'")):
+        val = val[1:-1].strip()
+    return val
+
+
+def r2_credential_warnings(access_key_id: str, secret_access_key: str) -> List[str]:
+    """
+    Flags R2 credentials whose shape differs from what R2 API tokens normally produce
+    (Access Key ID = token id, 32 hex chars; Secret Access Key = SHA-256 of the token value,
+    64 hex chars). Cloudflare does not document these lengths, so this only warns; R2's own
+    response remains authoritative and any rejection still fails the run.
+    """
+    warnings = []
+    if len(access_key_id) != 32 or not _HEX.match(access_key_id):
+        warnings.append(
+            f"AWS_ACCESS_KEY_ID has {len(access_key_id)} chars; R2 Access Key IDs are normally 32 hexadecimal "
+            "characters. Make sure it is the token's 'Access Key ID', not the token value or the account ID."
+        )
+    if len(secret_access_key) != 64 or not _HEX.match(secret_access_key):
+        warnings.append(
+            f"AWS_SECRET_ACCESS_KEY has {len(secret_access_key)} chars; R2 Secret Access Keys are normally 64 "
+            "hexadecimal characters. Make sure it is the token's 'Secret Access Key', not the token value."
+        )
+    return warnings
+
+
+def describe_storage_error(exc: Exception, s3_client: Any, bucket: str, key: str, redact: List[str]) -> str:
+    """
+    Builds a sanitized description of an S3/R2 ClientError. A failed HEAD carries no body, so
+    for status 400 a 1-byte ranged GET of the same object is issued to obtain the service's
+    error code and message. Any configured value is redacted from the text.
+    """
+    response = getattr(exc, "response", {}) or {}
+    status = response.get("ResponseMetadata", {}).get("HTTPStatusCode")
+    error = response.get("Error", {}) or {}
+    code, message = error.get("Code"), error.get("Message")
+
+    if status == 400 and (not message or code in (None, "400", "BadRequest")):
+        try:
+            probe_response = s3_client.get_object(Bucket=bucket, Key=key, Range="bytes=0-0")
+            body = probe_response.get("Body") if isinstance(probe_response, dict) else None
+            if hasattr(body, "close"):
+                body.close()
+        except Exception as probe_exc:
+            probe = (getattr(probe_exc, "response", {}) or {}).get("Error", {}) or {}
+            code = probe.get("Code") or code
+            message = probe.get("Message") or message
+
+    return redact_text(f"HTTP {status or 'unknown'}, code={code or 'unknown'}, message={message or 'n/a'}", redact)
+
+
+def redact_text(text: str, redact: List[str]) -> str:
+    """Replaces every configured value (bucket, keys, endpoint, account ID) and truncates."""
+    for value in sorted((v for v in redact if v and len(v) >= 4), key=len, reverse=True):
+        text = text.replace(value, "<redacted>")
+    return text[:400]
+
+
 def compute_file_sha256(file_path: str) -> str:
     """Computes SHA-256 hexadecimal digest of a file in 64KB chunks."""
     hasher = hashlib.sha256()
@@ -190,7 +308,31 @@ def download_artifact(
         # Strategy A: AWS / S3 / R2 Boto3 client
         if s3_client and s3_bucket:
             s3_key = f"models/registry/{model_id}/model.joblib"
-            s3_client.download_file(s3_bucket, s3_key, staging_path)
+            try:
+                s3_client.download_file(s3_bucket, s3_key, staging_path)
+            except Exception as exc:
+                # Every failure is reported sanitized: botocore/network errors embed the request
+                # URL (account ID, bucket) in their text, so nothing is re-raised verbatim.
+                raw_key_id = (os.environ.get("AWS_ACCESS_KEY_ID") or "").strip()
+                raw_secret_key = (os.environ.get("AWS_SECRET_ACCESS_KEY") or "").strip()
+                raw_endpoint = os.environ.get("MODEL_STORAGE_ENDPOINT_URL", "").strip()
+                endpoint_host = (urllib.parse.urlsplit(raw_endpoint).hostname or "") if raw_endpoint else ""
+                redact = [
+                    s3_bucket,
+                    raw_key_id,
+                    clean_credential(raw_key_id),
+                    raw_secret_key,
+                    clean_credential(raw_secret_key),
+                    raw_endpoint,
+                    endpoint_host.split(".")[0] if endpoint_host else "",
+                ]
+                if hasattr(exc, "response"):
+                    detail = describe_storage_error(exc, s3_client, s3_bucket, s3_key, redact)
+                else:
+                    detail = redact_text(f"{type(exc).__name__}: {exc}", redact)
+                raise StorageAccessError(
+                    f"Download of key '{s3_key}' failed: {detail}"
+                ) from None
 
         # Strategy B: Explicit Custom URL (e.g. presigned URL)
         elif custom_url:
@@ -329,23 +471,58 @@ def materialize_all_models(
         # Never degrade to another provider, and never echo configuration values.
         try:
             endpoint_url = normalize_storage_endpoint(os.environ.get("MODEL_STORAGE_ENDPOINT_URL"))
+            r2 = is_r2_endpoint(endpoint_url)
+            # Copy-paste whitespace and matching outer quotes in secrets are common causes of rejected requests.
+            s3_bucket = s3_bucket.strip()
+            raw_access_key_id = os.environ.get("AWS_ACCESS_KEY_ID")
+            raw_secret_access_key = os.environ.get("AWS_SECRET_ACCESS_KEY")
+            access_key_id = clean_credential(raw_access_key_id)
+            secret_access_key = clean_credential(raw_secret_access_key)
             region_name = (
                 (os.environ.get("AWS_REGION") or "").strip()
                 or (os.environ.get("MODEL_STORAGE_REGION") or "").strip()
-                or "us-east-1"
+                or ("auto" if r2 else "us-east-1")
             )
+            if not s3_bucket:
+                raise StorageConfigurationError("MODEL_STORAGE_BUCKET is empty (only whitespace).")
+            if raw_access_key_id is not None and not access_key_id:
+                raise StorageConfigurationError("AWS_ACCESS_KEY_ID is empty.")
+            if raw_secret_access_key is not None and not secret_access_key:
+                raise StorageConfigurationError("AWS_SECRET_ACCESS_KEY is empty.")
+            if r2:
+                validate_r2_settings(s3_bucket, region_name)
+                if not access_key_id or not secret_access_key:
+                    raise StorageConfigurationError(
+                        "Cloudflare R2 requires non-empty AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY."
+                    )
+
+            # Sanitized diagnostics: no keys, secrets, account ID or signatures.
+            # (Values that are themselves GitHub secrets are additionally masked as ***.)
+            print(f"  Storage provider : {'Cloudflare R2' if r2 else ('S3-compatible' if endpoint_url else 'AWS S3')}")
+            print(f"  Endpoint host    : {redacted_endpoint_host(endpoint_url)}")
+            print(f"  Region           : {region_name}")
+            print(f"  Bucket           : {len(s3_bucket)}-char name")
+            print(f"  Addressing       : {'path-style, SigV4' if endpoint_url else 'boto3 default, SigV4'}")
+            print(f"  Object keys      : models/registry/<model_id>/model.joblib")
+            if r2:
+                for warning in r2_credential_warnings(access_key_id, secret_access_key):
+                    print(f"  [WARN] {warning}")
+
             try:
                 import boto3
             except ImportError as exc:
                 raise StorageConfigurationError(
                     "boto3 is not installed; S3/R2 bucket access requires the boto3 package."
                 ) from exc
+            client_kwargs: Dict[str, Any] = {"endpoint_url": endpoint_url, "region_name": region_name}
+            if access_key_id and secret_access_key:
+                client_kwargs["aws_access_key_id"] = access_key_id
+                client_kwargs["aws_secret_access_key"] = secret_access_key
+            if endpoint_url:
+                from botocore.config import Config
+                client_kwargs["config"] = Config(signature_version="s3v4", s3={"addressing_style": "path"})
             try:
-                s3_client = boto3.client(
-                    "s3",
-                    endpoint_url=endpoint_url,
-                    region_name=region_name,
-                )
+                s3_client = boto3.client("s3", **client_kwargs)
             except Exception as exc:
                 raise StorageConfigurationError(
                     f"Failed to initialize the S3/R2 client ({type(exc).__name__}). "

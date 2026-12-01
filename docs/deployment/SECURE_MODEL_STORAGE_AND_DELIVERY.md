@@ -85,6 +85,21 @@ R2 does not use AWS IAM policies or ARNs. Create an **R2 API token** (R2 → Man
 
 Leading or trailing spaces and line breaks from copy-paste are trimmed automatically.
 
+**R2 credential formats.** A failed `HEAD` request carries no explanation, so a wrong value here shows up only as `400 Bad Request`. `fetch_models.py` checks these before connecting:
+
+| Secret | Must contain | Common mistake | Check |
+| :--- | :--- | :--- | :--- |
+| `AWS_ACCESS_KEY_ID` | The token's **Access Key ID** (the token's `id`, normally 32 hexadecimal characters) | Pasting the **token value** (about 40 characters) or the account ID | Warning |
+| `AWS_SECRET_ACCESS_KEY` | The token's **Secret Access Key** (SHA-256 of the token value, normally 64 hexadecimal characters) | Pasting the token value | Warning |
+| `AWS_REGION` | `auto` (empty and `us-east-1` are aliases) | A region such as `us-west-2`, `eu` or `wnam` | Stops the run |
+| `MODEL_STORAGE_BUCKET` | Only the bucket name, e.g. `stocksense-models-private` | `s3://…`, a URL, uppercase letters or a trailing path | Stops the run |
+
+The bucket and region rules are Cloudflare's documented rules, so a violation stops the run. Cloudflare does not document the key lengths, so an unusual key only produces a warning. R2's own response then decides, and any rejection still fails the run.
+
+The Access Key ID and Secret Access Key are shown **only once**, when the R2 API token is created. If they weren't saved, create a new token (Object Read, scoped to this bucket) and update both secrets.
+
+If R2 still rejects a request, the log shows R2's own error code and message (obtained with a 1-byte ranged `GET`), with the bucket, keys and account ID redacted. The log also prints the selected provider, endpoint host with the account ID hidden, region, bucket-name length and addressing style.
+
 ---
 
 ## 4. Required Secrets & Configuration
