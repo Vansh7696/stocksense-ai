@@ -21,6 +21,7 @@ from app.schemas.patterns import (
     TechnicalAnalysisResponse,
 )
 from app.services.indicators import (
+    normalize_candles_timestamps,
     calculate_sma,
     calculate_rsi,
     calculate_macd,
@@ -50,11 +51,12 @@ class TechnicalPatternAnalyzer:
         if not candles or len(candles) < 20:
             return cls._generate_minimal_response(candles, start_time)
 
-        # 1. Parse arrays ensuring chronological ordering
+        # 1. Parse arrays ensuring consistent UTC chronological ordering & deduplication
         df = pd.DataFrame(candles)
         if "timestamp" in df.columns:
-            df["timestamp_dt"] = pd.to_datetime(df["timestamp"])
-            df = df.sort_values("timestamp_dt").reset_index(drop=True)
+            df = normalize_candles_timestamps(df)
+            if len(df) < 20:
+                return cls._generate_minimal_response(df.to_dict("records"), start_time)
 
         opens = df["open"].astype(float).to_numpy()
         highs = df["high"].astype(float).to_numpy()

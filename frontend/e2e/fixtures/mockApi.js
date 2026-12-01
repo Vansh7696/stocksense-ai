@@ -19,6 +19,80 @@ export const mockStockReliance = {
   instrumentType: 'EQUITY',
   isin: 'INE002A01018',
   isActive: true,
+  latestCandle: {
+    close: 2450.0,
+    previousClose: 2435.0,
+    change: 15.0,
+    changePct: 0.62,
+    volume: '220000',
+    timestamp: '2026-07-12T09:15:00.000Z',
+    dataFreshness: 'HISTORICAL_CLOSE',
+    candleCompleteness: 'FINALIZED',
+  },
+};
+
+export const mockIndicators = {
+  stockId: '01931853-9bb6-74b0-a5fc-1b774b789001',
+  symbol: 'RELIANCE',
+  interval: '1D',
+  hasData: true,
+  totalCandles: 3,
+  warmupStatus: 'INSUFFICIENT_OBSERVATIONS',
+  indicators: {
+    timestamps: [
+      '2026-07-10T09:15:00.000Z',
+      '2026-07-11T09:15:00.000Z',
+      '2026-07-12T09:15:00.000Z',
+    ],
+    close: [2420.0, 2435.0, 2450.0],
+    sma: {
+      sma_20: [null, null, 2435.0],
+      sma_50: [null, null, null],
+      sma_200: [null, null, null],
+    },
+    ema: {
+      ema_12: [2420.0, 2427.5, 2438.2],
+      ema_26: [null, null, null],
+      ema_50: [null, null, null],
+    },
+    rsi: [null, null, 61.4],
+    macd: {
+      macd_line: [null, null, 4.15],
+      signal_line: [null, null, 3.2],
+      histogram: [null, null, 0.95],
+    },
+    bollinger_bands: {
+      upper: [null, null, 2465.0],
+      middle: [null, null, 2435.0],
+      lower: [null, null, 2405.0],
+      bandwidth: [null, null, 0.0246],
+    },
+    atr: [null, null, 31.25],
+    daily_returns_pct: [null, 0.62, 0.62],
+    rolling_volatility_pct: [null, null, 14.8],
+    volume_sma: [null, null, 183333],
+    relative_volume: [null, null, 1.2],
+  },
+  latest: {
+    timestamp: '2026-07-12T09:15:00.000Z',
+    close: 2450.0,
+    sma_20: 2435.0,
+    sma_50: null,
+    sma_200: null,
+    ema_12: 2438.2,
+    ema_26: null,
+    ema_50: null,
+    rsi: 61.4,
+    macd_histogram: 0.95,
+    atr: 31.25,
+    daily_return_pct: 0.62,
+    rolling_volatility_pct: 14.8,
+    relative_volume: 1.2,
+  },
+  metadata: {
+    calculation_time_ms: 4.2,
+    warmup_status: 'INSUFFICIENT_OBSERVATIONS',
+  },
 };
 
 export const mockPredictions = {
@@ -177,6 +251,25 @@ export async function setupApiMocks(page) {
         data: {
           summary: { totalActiveInstruments: 150, exchanges: { NSE: 100, BSE: 50 }, instrumentTypes: { EQUITY: 150 } },
           provider: { active: true, name: 'Upstox API V3' },
+          marketSnapshot: {
+            breadth: { advances: 1, declines: 0, unchanged: 0, evaluatedCount: 1 },
+            topGainers: [
+              {
+                id: mockStockReliance.id,
+                symbol: 'RELIANCE',
+                companyName: 'Reliance Industries Limited',
+                exchange: 'NSE',
+                close: 2450.0,
+                change: 15.0,
+                changePct: 0.62,
+                timestamp: '2026-07-12T09:15:00.000Z',
+                dataFreshness: 'HISTORICAL_CLOSE',
+              },
+            ],
+            topLosers: [],
+            asOfDate: '2026-07-12',
+            dataFreshness: 'HISTORICAL_CLOSE',
+          },
         },
       }),
     });
@@ -220,6 +313,15 @@ export async function setupApiMocks(page) {
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({ success: true, data: { candles: mockCandles } }),
+    });
+  });
+
+  // Technical indicators matrix (Milestone 5/6)
+  await page.route(/\/api\/stocks\/[^/]+\/indicators(\?.*)?$/, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: true, data: mockIndicators }),
     });
   });
 

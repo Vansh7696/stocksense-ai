@@ -41,7 +41,7 @@ const ALLOWED_STATUSES = [
 ];
 const PAGE_SIZES = [10, 20, 50];
 
-export default function StockExplorerPage() {
+export default function StockExplorerPage({ defaultView = 'catalog' }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
 
@@ -65,7 +65,20 @@ export default function StockExplorerPage() {
   const [sortOrder, setSortOrder] = useState(initialSortOrder);
   const [page, setPage] = useState(isNaN(initialPage) || initialPage < 1 ? 1 : initialPage);
   const [limit, setLimit] = useState(PAGE_SIZES.includes(initialLimit) ? initialLimit : 20);
-  const [viewMode, setViewMode] = useState(searchParams.get('view') === 'screener' ? 'screener' : 'catalog');
+  const [viewMode, setViewMode] = useState(() => {
+    const paramView = searchParams.get('view');
+    if (paramView === 'screener' || paramView === 'catalog') return paramView;
+    return defaultView;
+  });
+
+  useEffect(() => {
+    const paramView = searchParams.get('view');
+    if (paramView === 'screener' || paramView === 'catalog') {
+      setViewMode(paramView);
+    } else {
+      setViewMode(defaultView);
+    }
+  }, [defaultView, searchParams]);
 
   // Data & Request states
   const [stocks, setStocks] = useState([]);
@@ -102,6 +115,7 @@ export default function StockExplorerPage() {
     if (sortOrder !== 'asc') params.set('sortOrder', sortOrder);
     if (page > 1) params.set('page', String(page));
     if (limit !== 20) params.set('limit', String(limit));
+    if (viewMode === 'screener' && defaultView !== 'screener') params.set('view', 'screener');
 
     setSearchParams(params, { replace: true });
   }, [
@@ -113,6 +127,8 @@ export default function StockExplorerPage() {
     sortOrder,
     page,
     limit,
+    viewMode,
+    defaultView,
     setSearchParams,
   ]);
 
@@ -298,8 +314,8 @@ export default function StockExplorerPage() {
           }`}
         >
           <Layers className="w-3.5 h-3.5 text-purple-400" />
-          AI Market Screener
-          <Badge variant="cyan" size="xs">Intelligent</Badge>
+          Quant Market Screener
+          <Badge variant="cyan" size="xs">Verified EOD</Badge>
         </button>
       </div>
 
@@ -487,6 +503,12 @@ export default function StockExplorerPage() {
                   {/* Exchange */}
                   <th className="py-3 px-3 font-medium">EXCHANGE</th>
 
+                  {/* Last Close */}
+                  <th className="py-3 px-3 text-right font-medium">LAST CLOSE</th>
+
+                  {/* 1D Change */}
+                  <th className="py-3 px-3 text-right font-medium">1D CHANGE</th>
+
                   {/* Instrument Type */}
                   <th className="py-3 px-3 font-medium">TYPE</th>
 
@@ -507,16 +529,16 @@ export default function StockExplorerPage() {
               <tbody className="divide-y divide-fintech-border/40">
                 {loading ? (
                   <>
-                    <TableRowSkeleton columns={8} />
-                    <TableRowSkeleton columns={8} />
-                    <TableRowSkeleton columns={8} />
-                    <TableRowSkeleton columns={8} />
-                    <TableRowSkeleton columns={8} />
-                    <TableRowSkeleton columns={8} />
+                    <TableRowSkeleton columns={10} />
+                    <TableRowSkeleton columns={10} />
+                    <TableRowSkeleton columns={10} />
+                    <TableRowSkeleton columns={10} />
+                    <TableRowSkeleton columns={10} />
+                    <TableRowSkeleton columns={10} />
                   </>
                 ) : stocks.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="p-8">
+                    <td colSpan={10} className="p-8">
                       <EmptyState
                         icon={Search}
                         title="No Matching Instruments Found"
@@ -560,6 +582,36 @@ export default function StockExplorerPage() {
                           <Badge variant={isNse ? 'info' : 'purple'} size="xs">
                             {stock.exchange?.code || 'NSE'}
                           </Badge>
+                        </td>
+
+                        {/* Last Close */}
+                        <td className="py-3 px-3 text-right font-mono tabular-nums text-slate-200">
+                          {stock.latestCandle && Number.isFinite(Number(stock.latestCandle.close))
+                            ? `₹${Number(stock.latestCandle.close).toLocaleString('en-IN', {
+                                minimumFractionDigits: 2,
+                                maximumFractionDigits: 2,
+                              })}`
+                            : '—'}
+                        </td>
+
+                        {/* 1D Change */}
+                        <td className="py-3 px-3 text-right font-mono tabular-nums">
+                          {stock.latestCandle && Number.isFinite(Number(stock.latestCandle.changePct)) ? (
+                            <span
+                              className={
+                                Number(stock.latestCandle.changePct) > 0
+                                  ? 'text-emerald-400'
+                                  : Number(stock.latestCandle.changePct) < 0
+                                  ? 'text-rose-400'
+                                  : 'text-slate-400'
+                              }
+                            >
+                              {Number(stock.latestCandle.changePct) > 0 ? '+' : ''}
+                              {Number(stock.latestCandle.changePct).toFixed(2)}%
+                            </span>
+                          ) : (
+                            <span className="text-slate-500">—</span>
+                          )}
                         </td>
 
                         {/* Instrument Type */}

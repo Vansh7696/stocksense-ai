@@ -163,4 +163,26 @@ test.describe('StockSense AI — Master E2E Browser Test Suite (Milestone 6D.3)'
     await page.goto('/');
     await expect(page.locator('h1:has-text("Indian Equity Intelligence")')).toBeVisible();
   });
+
+  // 19. Milestone 6: Technical Indicator Matrix & Chart Overlays
+  test('19. Renders Technical Indicator Matrix and overlay toggles on Stock Detail page', async ({ page }) => {
+    await page.goto('/stocks/RELIANCE?exchange=NSE');
+    await expect(page.locator('text=Technical Indicator Matrix')).toBeVisible();
+    await expect(page.getByText('SMA 20', { exact: true })).toBeVisible();
+    await expect(page.getByText('RSI (14)', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'SMA20', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'BB(20)', exact: true })).toBeVisible();
+  });
+
+  // 20. Milestone 6: Dashboard Market Breadth & Active Quant Screener Route
+  test('20. Renders Market Breadth on Dashboard and authentic EOD data on /screener', async ({ page }) => {
+    await page.goto('/market-overview');
+    await expect(page.locator('text=Market Breadth & Top Movers')).toBeVisible();
+    await expect(page.locator('text=Top EOD Gainers')).toBeVisible();
+
+    await page.goto('/screener');
+    await expect(page.locator('text=Quant Market Screener')).toBeVisible();
+    await expect(page.locator('text=Last EOD Close:')).toBeVisible();
+    await expect(page.getByText('ADVANCING', { exact: true })).toBeVisible();
+  });
 });

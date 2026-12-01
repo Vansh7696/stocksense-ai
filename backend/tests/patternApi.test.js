@@ -151,9 +151,8 @@ describe('Phase 5C.10: Backend Technical Pattern Recognition API Integration Tes
     ];
 
     try {
-      // Clear cache key first
-      const cacheKey = cacheService.buildKey('stocks:patterns', `${relianceStock.id}:1D`);
-      await cacheService.del(cacheKey);
+      // Clear cached pattern entries for this stock first
+      await cacheService.invalidateStockPricesCache(relianceStock.id);
 
       const res = await request(app)
         .get(`/api/stocks/${relianceStock.id}/patterns?interval=1D`)

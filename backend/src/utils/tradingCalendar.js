@@ -290,3 +290,74 @@ export function analyzeCandleGaps(expectedTradingDays, candleTimestamps) {
     coveragePercentage,
   };
 }
+
+const INTERVAL_DURATION_MS = {
+  '1m': 60 * 1000,
+  '5m': 5 * 60 * 1000,
+  '15m': 15 * 60 * 1000,
+  '30m': 30 * 60 * 1000,
+  '1h': 60 * 60 * 1000,
+};
+
+/**
+ * Returns { hour, minute, minutesOfDay } in Asia/Kolkata (UTC+05:30).
+ */
+export function getKolkataTimeParts(dateOrStr = new Date()) {
+  const d = dateOrStr instanceof Date ? dateOrStr : new Date(dateOrStr);
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(d);
+  const hour = Number(parts.find((p) => p.type === 'hour')?.value ?? 0);
+  const minute = Number(parts.find((p) => p.type === 'minute')?.value ?? 0);
+  return { hour, minute, minutesOfDay: hour * 60 + minute };
+}
+
+/**
+ * Determines whether a market candle is FINALIZED or IN_PROGRESS.
+ * Never classifies a candle as complete based solely on `timestamp <= now`.
+ *
+ * @param {{ timestamp: Date|string, interval?: string, isFinalized?: boolean, now?: Date }} params
+ * @returns {'FINALIZED'|'IN_PROGRESS'|'UNKNOWN'}
+ */
+export function classifyCandleCompleteness({ timestamp, interval = '1D', isFinalized, now = new Date() }) {
+  if (isFinalized === true) return 'FINALIZED';
+  if (isFinalized === false) return 'IN_PROGRESS';
+  if (!timestamp) return 'UNKNOWN';
+
+  const barStart = timestamp instanceof Date ? timestamp : new Date(timestamp);
+  if (Number.isNaN(barStart.getTime())) return 'UNKNOWN';
+
+  const nowMs = now instanceof Date ? now.getTime() : new Date(now).getTime();
+  const barDayIst = toKolkataDateString(barStart);
+  const todayIst = toKolkataDateString(new Date(nowMs));
+
+  if (INTERVAL_DURATION_MS[interval]) {
+    const barEndMs = barStart.getTime() + INTERVAL_DURATION_MS[interval];
+    return nowMs >= barEndMs ? 'FINALIZED' : 'IN_PROGRESS';
+  }
+
+  if (interval === '1D') {
+    if (barDayIst < todayIst) return 'FINALIZED';
+    if (barDayIst > todayIst) return 'IN_PROGRESS';
+    const { minutesOfDay } = getKolkataTimeParts(new Date(nowMs));
+    return !isTradingDay(todayIst) || minutesOfDay >= 15 * 60 + 30 ? 'FINALIZED' : 'IN_PROGRESS';
+  }
+
+  if (interval === '1W' || interval === '1M') {
+    const startParts = barDayIst.split('-').map(Number);
+    const todayParts = todayIst.split('-').map(Number);
+    if (interval === '1M') {
+      if (startParts[0] < todayParts[0] || (startParts[0] === todayParts[0] && startParts[1] < todayParts[1])) {
+        return 'FINALIZED';
+      }
+      return 'IN_PROGRESS';
+    }
+    const diffDays = (Date.UTC(todayParts[0], todayParts[1] - 1, todayParts[2]) - Date.UTC(startParts[0], startParts[1] - 1, startParts[2])) / 86400000;
+    return diffDays >= 7 ? 'FINALIZED' : 'IN_PROGRESS';
+  }
+
+  return 'UNKNOWN';
+}

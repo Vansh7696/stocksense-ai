@@ -400,16 +400,20 @@ class ModelRegistry:
         self,
         dataset_path: Optional[str] = None,
         dataset_identifier: str = "canonical_5stocks_v1",
+        dataset_sha256: Optional[str] = None,
     ) -> ModelProvenance:
         """Collects runtime environment, package versions, and dataset cryptographic hash."""
-        default_dataset_path = os.path.abspath(
-            os.path.join(os.path.dirname(__file__), "..", "..", "data", "historical_candles_5stocks.json")
-        )
-        resolved_data_path = dataset_path or default_dataset_path
-        if os.path.exists(resolved_data_path):
-            ds_sha256 = self._compute_sha256(resolved_data_path)
+        if dataset_sha256 is not None:
+            ds_sha256 = dataset_sha256
         else:
-            ds_sha256 = "unavailable_dataset_file_missing"
+            default_dataset_path = os.path.abspath(
+                os.path.join(os.path.dirname(__file__), "..", "..", "data", "historical_candles_5stocks.json")
+            )
+            resolved_data_path = dataset_path or default_dataset_path
+            if os.path.exists(resolved_data_path):
+                ds_sha256 = self._compute_sha256(resolved_data_path)
+            else:
+                ds_sha256 = "unavailable_dataset_file_missing"
 
         lib_versions = {
             "scikit-learn": sklearn.__version__,
@@ -454,6 +458,7 @@ class ModelRegistry:
         registry_schema_version: str = "1.0",
         dataset_path: Optional[str] = None,
         dataset_identifier: str = "canonical_5stocks_v1",
+        dataset_sha256: Optional[str] = None,
         status: ModelStatus = ModelStatus.VALIDATION_SELECTED,
         notes: Optional[str] = None,
         overwrite: bool = False,
@@ -535,6 +540,7 @@ class ModelRegistry:
             provenance = self._collect_provenance(
                 dataset_path=dataset_path,
                 dataset_identifier=dataset_identifier,
+                dataset_sha256=dataset_sha256,
             )
 
             # Resolve canonical thresholds and purge windows
@@ -822,27 +828,46 @@ def register_selected_logistic_regression_models(
     dataset_path: Optional[str] = None,
     version: str = "1.0.0",
     overwrite: bool = True,
+    candle_data: Optional[Dict[str, Any]] = None,
+    dataset_identifier: str = "canonical_5stocks_v1",
+    dataset_sha256: Optional[str] = None,
 ) -> Dict[int, ModelRegistryMetadata]:
     """
     Trains and registers the three validation-selected Logistic Regression models
-    on authentic canonical splits, strictly preserving zero test partition evaluation.
+    on chronological train/validation splits, strictly preserving zero test partition evaluation.
+
+    Accepts explicitly injected `candle_data` (`{symbol: {"candles": [...]}}`) so tests and
+    isolated callers never touch the canonical dataset on disk.
 
     Returns:
         Dict mapping horizon (1, 3, 5) to ModelRegistryMetadata.
     """
-    default_dataset_path = os.path.abspath(
-        os.path.join(os.path.dirname(__file__), "..", "..", "data", "historical_candles_5stocks.json")
-    )
-    fixture_path = dataset_path or default_dataset_path
-    if not os.path.exists(fixture_path):
-        raise FileNotFoundError(f"Canonical dataset fixture not found at: {fixture_path}")
+    if candle_data is not None:
+        if not isinstance(candle_data, dict) or len(candle_data) == 0:
+            raise ValueError("Injected candle_data must be a non-empty dictionary of symbol -> {'candles': [...]}.")
+        data = candle_data
+        resolved_dataset_path = None
+        resolved_dataset_sha256 = (
+            dataset_sha256
+            or hashlib.sha256(json.dumps(candle_data, sort_keys=True).encode("utf-8")).hexdigest()
+        )
+    else:
+        default_dataset_path = os.path.abspath(
+            os.path.join(os.path.dirname(__file__), "..", "..", "data", "historical_candles_5stocks.json")
+        )
+        fixture_path = dataset_path or default_dataset_path
+        if not os.path.exists(fixture_path):
+            raise FileNotFoundError(f"Canonical dataset fixture not found at: {fixture_path}")
 
-    with open(fixture_path, "r", encoding="utf-8") as f:
-        data = json.load(f)
+        with open(fixture_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        resolved_dataset_path = fixture_path
+        resolved_dataset_sha256 = dataset_sha256
 
+    reference_symbol = "RELIANCE" if "RELIANCE" in data else next(iter(data.keys()))
     clean_calendar = [
         normalize_candle_timestamp(c["timestamp"])[1]
-        for c in data["RELIANCE"]["candles"][199:]
+        for c in data[reference_symbol]["candles"][199:]
     ]
 
     target_service = TargetService()
@@ -932,8 +957,9 @@ def register_selected_logistic_regression_models(
             target_threshold_pct=TARGET_THRESHOLDS_PCT[h],
             purge_window_sessions=h,
             registry_schema_version="1.0",
-            dataset_path=fixture_path,
-            dataset_identifier="canonical_5stocks_v1",
+            dataset_path=resolved_dataset_path,
+            dataset_identifier=dataset_identifier,
+            dataset_sha256=resolved_dataset_sha256,
             status=ModelStatus.VALIDATION_SELECTED,
             notes=f"Phase 5C.3 validation-selected candidate for horizon h={h}.",
             overwrite=overwrite,

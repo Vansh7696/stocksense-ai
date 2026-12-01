@@ -63,6 +63,7 @@ const fromArg = args.find((a) => a.startsWith('--from='));
 const toArg = args.find((a) => a.startsWith('--to='));
 const yearsArg = args.find((a) => a.startsWith('--years='));
 const intervalArg = args.find((a) => a.startsWith('--interval='));
+const exchangeArg = args.find((a) => a.startsWith('--exchange='));
 
 const singleSymbol = symbolArg ? symbolArg.split('=')[1].trim().toUpperCase() : undefined;
 const multipleSymbols = symbolsArg ? symbolsArg.split('=')[1].trim().toUpperCase().split(',') : undefined;
@@ -70,6 +71,7 @@ const from = fromArg ? fromArg.split('=')[1].trim() : undefined;
 const to = toArg ? toArg.split('=')[1].trim() : undefined;
 const years = yearsArg ? parseInt(yearsArg.split('=')[1].trim(), 10) : DEFAULT_HISTORICAL_YEARS;
 const interval = intervalArg ? intervalArg.split('=')[1].trim() : '1D';
+const exchange = exchangeArg ? exchangeArg.split('=')[1].trim().toUpperCase() : 'NSE';
 
 /**
  * Creates a deterministic mock Upstox provider for offline simulation/dry-run testing.
@@ -174,6 +176,7 @@ async function main() {
     const result = await service.ingest({
       symbol: singleSymbol,
       symbols: multipleSymbols,
+      exchange,
       all: isAll,
       from,
       to,

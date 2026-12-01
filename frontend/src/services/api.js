@@ -225,10 +225,47 @@ export async function getStockById(id, params = {}) {
 }
 
 /**
+ * Shared stock-scoped subresource request helper to prevent duplicated endpoint logic.
+ *
+ * @param {string} id Stock UUID, instrumentToken, or symbol.
+ * @param {string} subresource Sub-route path (e.g. "prices", "indicators", "features").
+ * @param {Object} [params] Query parameters.
+ * @param {Object} [options] Axios request options (e.g. AbortController signal).
+ */
+async function fetchStockSubresource(id, subresource, params = {}, options = {}) {
+  return api.get(`/stocks/${encodeURIComponent(id)}/${subresource}`, {
+    params,
+    ...options,
+  });
+}
+
+/**
  * Retrieve historical OHLCV candlestick data for a stock.
  */
-export async function getStockPrices(id, params = {}) {
-  return api.get(`/stocks/${encodeURIComponent(id)}/prices`, { params });
+export async function getStockPrices(id, params = {}, options = {}) {
+  return fetchStockSubresource(id, 'prices', params, options);
+}
+
+/**
+ * Retrieve computed technical indicators (SMA, EMA, RSI, MACD, BB, ATR, Returns, Volatility, RVOL).
+ *
+ * @param {string} id Stock UUID, instrumentToken, or symbol.
+ * @param {Object} [params] Query parameters (exchange, interval, limit).
+ * @param {Object} [options] Request options (e.g. signal for AbortController).
+ */
+export async function getStockIndicators(id, params = {}, options = {}) {
+  return fetchStockSubresource(id, 'indicators', params, options);
+}
+
+/**
+ * Retrieve engineered ML feature matrix derived from historical OHLCV candles.
+ *
+ * @param {string} id Stock UUID, instrumentToken, or symbol.
+ * @param {Object} [params] Query parameters (exchange, interval, limit, dropNa).
+ * @param {Object} [options] Request options (e.g. signal for AbortController).
+ */
+export async function getStockFeatures(id, params = {}, options = {}) {
+  return fetchStockSubresource(id, 'features', params, options);
 }
 
 /**
@@ -257,10 +294,7 @@ export async function getMarketIndices() {
  * @param {Object} [options] Request options (e.g. signal for AbortController).
  */
 export async function getStockPredictions(id, params = {}, options = {}) {
-  return api.get(`/stocks/${encodeURIComponent(id)}/predictions`, {
-    params,
-    ...options,
-  });
+  return fetchStockSubresource(id, 'predictions', params, options);
 }
 
 /**
@@ -284,10 +318,7 @@ export async function getActiveModelChampions(options = {}) {
  * @param {Object} [options] Request options (e.g. signal for AbortController).
  */
 export async function getStockSentiment(id, params = {}, options = {}) {
-  return api.get(`/stocks/${encodeURIComponent(id)}/sentiment`, {
-    params,
-    ...options,
-  });
+  return fetchStockSubresource(id, 'sentiment', params, options);
 }
 
 // -------------------------------------------------------------
@@ -302,10 +333,7 @@ export async function getStockSentiment(id, params = {}, options = {}) {
  * @param {Object} [options] Request options (e.g. signal for AbortController).
  */
 export async function getStockPatterns(id, params = {}, options = {}) {
-  return api.get(`/stocks/${encodeURIComponent(id)}/patterns`, {
-    params,
-    ...options,
-  });
+  return fetchStockSubresource(id, 'patterns', params, options);
 }
 
 export default api;

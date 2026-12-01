@@ -12,6 +12,7 @@ import {
   getIndianMarketStatus,
   INDIAN_EXCHANGE_HOLIDAYS,
 } from '../src/utils/marketHours.js';
+import * as apiService from '../src/services/api.js';
 
 // Setup mock localStorage for Node testing environment
 const store = new Map();
@@ -491,6 +492,49 @@ describe('Frontend Phase 1, Step D: Stock Detail & Candlestick Processing Tests'
 
       assert.ok(pricesPayload.candles.length > 0);
       assert.strictEqual(pricesPayload.alternateListing, null);
+    });
+  });
+
+  describe('7. Technical Indicator Overlay & API Integration Contract (Milestone 5/6)', () => {
+    test('should export getStockIndicators and getStockFeatures API helpers', () => {
+      assert.strictEqual(typeof apiService.getStockIndicators, 'function');
+      assert.strictEqual(typeof apiService.getStockFeatures, 'function');
+      assert.strictEqual(typeof apiService.getStockPrices, 'function');
+    });
+
+    test('should align indicator overlay series strictly with non-null finite bar timestamps', () => {
+      const indicatorSeries = {
+        timestamps: [
+          '2026-07-10T09:15:00.000Z',
+          '2026-07-11T09:15:00.000Z',
+          '2026-07-12T09:15:00.000Z',
+        ],
+        sma: {
+          sma_20: [null, 2430.5, 2442.25],
+        },
+      };
+
+      const buildOverlayPoints = (timestamps, values) => {
+        if (!Array.isArray(timestamps) || !Array.isArray(values)) return [];
+        const len = Math.min(timestamps.length, values.length);
+        const pts = [];
+        let prevTime = null;
+        for (let i = 0; i < len; i += 1) {
+          const val = values[i];
+          if (val === null || val === undefined || !Number.isFinite(Number(val))) continue;
+          const timeInSec = Math.floor(new Date(timestamps[i]).getTime() / 1000);
+          if (!Number.isFinite(timeInSec) || (prevTime !== null && timeInSec <= prevTime)) continue;
+          prevTime = timeInSec;
+          pts.push({ time: timeInSec, value: Number(val) });
+        }
+        return pts;
+      };
+
+      const sma20Points = buildOverlayPoints(indicatorSeries.timestamps, indicatorSeries.sma.sma_20);
+      assert.strictEqual(sma20Points.length, 2);
+      assert.strictEqual(sma20Points[0].value, 2430.5);
+      assert.strictEqual(sma20Points[1].value, 2442.25);
+      assert.ok(sma20Points[0].time < sma20Points[1].time);
     });
   });
 });

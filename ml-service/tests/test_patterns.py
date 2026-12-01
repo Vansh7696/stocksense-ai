@@ -218,3 +218,54 @@ def test_fastapi_patterns_analyze_endpoint():
 def test_patterns_analyze_empty_payload():
     response = client.post("/api/patterns/analyze", json={"candles": []})
     assert response.status_code == 400
+
+
+def test_patterns_normalizes_out_of_order_and_duplicate_timezone_candles():
+    ordered = generate_synthetic_candles(35, trend="up", base_price=2400.0)
+    mixed = list(reversed(ordered))
+    dup = dict(ordered[10])
+    # Convert 09:15:00Z -> 14:45:00+05:30 (same UTC instant)
+    dup["timestamp"] = dup["timestamp"].replace("T09:15:00Z", "T14:45:00+05:30")
+    mixed.append(dup)
+
+    res_ordered = TechnicalPatternAnalyzer.analyze(ordered, symbol="RELIANCE")
+    res_mixed = TechnicalPatternAnalyzer.analyze(mixed, symbol="RELIANCE")
+
+    assert res_mixed.total_candles_analyzed == res_ordered.total_candles_analyzed == 35
+    assert res_mixed.indicators.close_price == res_ordered.indicators.close_price
+    assert res_mixed.indicators.rsi == res_ordered.indicators.rsi
+    assert res_mixed.technical_score == res_ordered.technical_score
+
+
+def test_patterns_candlestick_and_signals_have_no_future_lookahead():
+    base = generate_synthetic_candles(45, trend="up", base_price=1500.0)
+    # Inject a clear Bullish Engulfing at bar 25
+    base[24]["open"] = 1560.0
+    base[24]["close"] = 1545.0
+    base[24]["high"] = 1562.0
+    base[24]["low"] = 1543.0
+    base[25]["open"] = 1543.0
+    base[25]["close"] = 1568.0
+    base[25]["high"] = 1570.0
+    base[25]["low"] = 1540.0
+
+    # Compare bars through index 25 alone vs appended extreme future bars 26..44
+    prefix = [dict(c) for c in base[:26]]
+    alt_future = [dict(c) for c in base]
+    for i in range(26, 45):
+        alt_future[i]["open"] *= 0.2
+        alt_future[i]["high"] *= 0.2
+        alt_future[i]["low"] *= 0.2
+        alt_future[i]["close"] *= 0.2
+
+    res_prefix = TechnicalPatternAnalyzer.analyze(prefix, symbol="INFY")
+    res_orig_full = TechnicalPatternAnalyzer.analyze(base, symbol="INFY")
+    res_alt_full = TechnicalPatternAnalyzer.analyze(alt_future, symbol="INFY")
+
+    # Bar-25 pattern match exists identically in prefix, original full, and mutated future series
+    assert any(p.code == "BULLISH_ENGULFING" and p.bar_index == 25 for p in res_prefix.patterns)
+    match_orig = [p for p in res_orig_full.patterns if p.bar_index <= 25]
+    match_alt = [p for p in res_alt_full.patterns if p.bar_index <= 25]
+    assert [(m.code, m.bar_index, m.price, m.confidence) for m in match_orig] == [
+        (m.code, m.bar_index, m.price, m.confidence) for m in match_alt
+    ]

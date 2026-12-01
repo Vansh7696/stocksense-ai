@@ -1,136 +1,147 @@
 /**
- * StockSense AI — Milestone 6D.1: Intelligent Market Screener Unit Tests
- * Tests screener filtering by signal stance, confidence threshold, news sentiment,
- * breakout alerts, text queries, and empty result handling.
+ * StockSense AI — Milestone 6: Real-Data Quantitative Market Screener Tests
+ * Tests authentic filtering and ranking over persisted EOD OHLCV (`latestCandle`)
+ * without fabricated prices or deterministic char-code scores.
  */
 
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
+import {
+  derivePriceStance,
+  filterAndSortScreenerStocks,
+} from '../src/utils/screener.js';
 
-// Pure logic unit test mirroring MarketScreener filter logic
-function filterScreenerStocks(stocks, { search, signalStance, minConfidence, sentimentFilter, technicalSignal }) {
-  return stocks.filter((item) => {
-    // 1. Text search
-    if (search) {
-      const q = search.toLowerCase();
-      const matchesSym = item.symbol.toLowerCase().includes(q);
-      const matchesName = (item.companyName || '').toLowerCase().includes(q);
-      if (!matchesSym && !matchesName) return false;
-    }
-
-    // 2. Signal Stance
-    if (signalStance && signalStance !== 'ALL' && item.screenerStance !== signalStance) {
-      return false;
-    }
-
-    // 3. Min Confidence
-    if (minConfidence && minConfidence !== 'ALL') {
-      const threshold = parseFloat(minConfidence) / 100;
-      if (item.confidence < threshold) return false;
-    }
-
-    // 4. Sentiment
-    if (sentimentFilter && sentimentFilter !== 'ALL' && item.sentimentLabel !== sentimentFilter) {
-      return false;
-    }
-
-    // 5. Technical Signal
-    if (technicalSignal && technicalSignal !== 'ALL') {
-      if (technicalSignal === 'BREAKOUT' && item.breakoutSignal !== 'BULLISH_BREAKOUT') {
-        return false;
-      }
-    }
-
-    return true;
-  });
-}
-
-describe('Milestone 6D.1: Intelligent Market Screener Filter Tests', () => {
+describe('Milestone 6: Authentic Market Screener Unit Tests', () => {
   const sampleStocks = [
     {
+      id: 's1',
       symbol: 'RELIANCE',
       companyName: 'Reliance Industries Limited',
-      screenerStance: 'BULLISH',
-      confidence: 0.72,
-      sentimentPolarity: 0.42,
-      sentimentLabel: 'BULLISH',
-      detectedPattern: 'Bullish Engulfing',
-      breakoutSignal: 'BULLISH_BREAKOUT',
+      exchange: { code: 'NSE' },
+      instrumentType: 'EQUITY',
+      latestCandle: {
+        close: 2450.0,
+        previousClose: 2380.0,
+        change: 70.0,
+        changePct: 2.94,
+        volume: '4200000',
+        timestamp: '2026-07-12T09:15:00.000Z',
+        dataFreshness: 'HISTORICAL_CLOSE',
+        candleCompleteness: 'FINALIZED',
+      },
     },
     {
+      id: 's2',
       symbol: 'TCS',
       companyName: 'Tata Consultancy Services',
-      screenerStance: 'NEUTRAL',
-      confidence: 0.65,
-      sentimentPolarity: 0.05,
-      sentimentLabel: 'NEUTRAL',
-      detectedPattern: 'Consolidation Box',
-      breakoutSignal: 'RANGE_BOUND',
+      exchange: { code: 'NSE' },
+      instrumentType: 'EQUITY',
+      latestCandle: {
+        close: 3890.0,
+        previousClose: 3890.0,
+        change: 0.0,
+        changePct: 0.0,
+        volume: '1200000',
+        timestamp: '2026-07-12T09:15:00.000Z',
+        dataFreshness: 'HISTORICAL_CLOSE',
+        candleCompleteness: 'FINALIZED',
+      },
     },
     {
+      id: 's3',
       symbol: 'INFY',
       companyName: 'Infosys Limited',
-      screenerStance: 'BULLISH',
-      confidence: 0.58,
-      sentimentPolarity: 0.28,
-      sentimentLabel: 'BULLISH',
-      detectedPattern: 'Hammer Reversal',
-      breakoutSignal: 'RANGE_BOUND',
+      exchange: { code: 'BSE' },
+      instrumentType: 'EQUITY',
+      latestCandle: {
+        close: 1620.0,
+        previousClose: 1665.0,
+        change: -45.0,
+        changePct: -2.7,
+        volume: '3100000',
+        timestamp: '2026-07-12T09:15:00.000Z',
+        dataFreshness: 'HISTORICAL_CLOSE',
+        candleCompleteness: 'FINALIZED',
+      },
     },
     {
-      symbol: 'HDFCBANK',
-      companyName: 'HDFC Bank Limited',
-      screenerStance: 'BEARISH',
-      confidence: 0.69,
-      sentimentPolarity: -0.35,
-      sentimentLabel: 'BEARISH',
-      detectedPattern: 'Evening Star',
-      breakoutSignal: 'RANGE_BOUND',
+      id: 's4',
+      symbol: 'UNINGESTED',
+      companyName: 'Pending Ingestion Corp',
+      exchange: { code: 'NSE' },
+      instrumentType: 'EQUITY',
+      latestCandle: null,
     },
   ];
 
-  test('1. Filters stocks by Bullish stance', () => {
-    const results = filterScreenerStocks(sampleStocks, { signalStance: 'BULLISH' });
-    assert.equal(results.length, 2);
-    assert.ok(results.every((s) => s.screenerStance === 'BULLISH'));
+  test('1. Derives authentic price stance strictly from persisted latestCandle', () => {
+    assert.equal(derivePriceStance(sampleStocks[0]), 'ADVANCING');
+    assert.equal(derivePriceStance(sampleStocks[1]), 'UNCHANGED');
+    assert.equal(derivePriceStance(sampleStocks[2]), 'DECLINING');
+    assert.equal(derivePriceStance(sampleStocks[3]), 'NO_DATA');
   });
 
-  test('2. Filters stocks by Bearish stance', () => {
-    const results = filterScreenerStocks(sampleStocks, { signalStance: 'BEARISH' });
-    assert.equal(results.length, 1);
-    assert.equal(results[0].symbol, 'HDFCBANK');
+  test('2. Filters advancing stocks and strong gainers (>= +2%)', () => {
+    const gainers = filterAndSortScreenerStocks(sampleStocks, { moveFilter: 'GAINERS' });
+    assert.equal(gainers.length, 1);
+    assert.equal(gainers[0].symbol, 'RELIANCE');
+
+    const strongGainers = filterAndSortScreenerStocks(sampleStocks, { moveFilter: 'STRONG_GAINERS' });
+    assert.equal(strongGainers.length, 1);
+    assert.equal(strongGainers[0].symbol, 'RELIANCE');
   });
 
-  test('3. Filters stocks by Minimum Confidence threshold >= 70%', () => {
-    const results = filterScreenerStocks(sampleStocks, { minConfidence: '70' });
-    assert.equal(results.length, 1);
-    assert.equal(results[0].symbol, 'RELIANCE');
+  test('3. Filters declining stocks and sharp decliners (<= -2%)', () => {
+    const decliners = filterAndSortScreenerStocks(sampleStocks, { moveFilter: 'STRONG_DECLINERS' });
+    assert.equal(decliners.length, 1);
+    assert.equal(decliners[0].symbol, 'INFY');
   });
 
-  test('4. Filters stocks by Positive News Sentiment', () => {
-    const results = filterScreenerStocks(sampleStocks, { sentimentFilter: 'BULLISH' });
-    assert.equal(results.length, 2);
-    assert.ok(results.every((s) => s.sentimentPolarity > 0.15));
+  test('4. Separates verified EOD coverage from missing/un-ingested instruments', () => {
+    const withEod = filterAndSortScreenerStocks(sampleStocks, { dataStatus: 'WITH_EOD' });
+    assert.equal(withEod.length, 3);
+    assert.ok(withEod.every((s) => s.latestCandle !== null));
+
+    const missingEod = filterAndSortScreenerStocks(sampleStocks, { dataStatus: 'MISSING_EOD' });
+    assert.equal(missingEod.length, 1);
+    assert.equal(missingEod[0].symbol, 'UNINGESTED');
   });
 
-  test('5. Filters stocks by Momentum Breakout signal', () => {
-    const results = filterScreenerStocks(sampleStocks, { technicalSignal: 'BREAKOUT' });
-    assert.equal(results.length, 1);
-    assert.equal(results[0].symbol, 'RELIANCE');
-    assert.equal(results[0].breakoutSignal, 'BULLISH_BREAKOUT');
+  test('5. Filters by exchange and price bounds without fabricating missing prices', () => {
+    const bseOnly = filterAndSortScreenerStocks(sampleStocks, { exchange: 'BSE' });
+    assert.equal(bseOnly.length, 1);
+    assert.equal(bseOnly[0].symbol, 'INFY');
+
+    const highPrice = filterAndSortScreenerStocks(sampleStocks, { minPrice: 2000, maxPrice: 4000 });
+    assert.deepEqual(
+      highPrice.map((s) => s.symbol).sort(),
+      ['RELIANCE', 'TCS']
+    );
   });
 
-  test('6. Filters stocks by text query on company name or symbol', () => {
-    const results = filterScreenerStocks(sampleStocks, { search: 'Tata' });
-    assert.equal(results.length, 1);
-    assert.equal(results[0].symbol, 'TCS');
+  test('6. Sorts nulls last when ranking by 1D change or volume', () => {
+    const byGainers = filterAndSortScreenerStocks(sampleStocks, { sortBy: 'changePct_desc' });
+    assert.deepEqual(
+      byGainers.map((s) => s.symbol),
+      ['RELIANCE', 'TCS', 'INFY', 'UNINGESTED']
+    );
+
+    const byVolume = filterAndSortScreenerStocks(sampleStocks, { sortBy: 'volume_desc' });
+    assert.deepEqual(
+      byVolume.map((s) => s.symbol),
+      ['RELIANCE', 'INFY', 'TCS', 'UNINGESTED']
+    );
   });
 
-  test('7. Returns empty array when combined filters find no matches', () => {
-    const results = filterScreenerStocks(sampleStocks, {
-      signalStance: 'BEARISH',
-      technicalSignal: 'BREAKOUT',
+  test('7. Filters by symbol/company query and returns empty array on no match', () => {
+    const tcs = filterAndSortScreenerStocks(sampleStocks, { search: 'Consultancy' });
+    assert.equal(tcs.length, 1);
+    assert.equal(tcs[0].symbol, 'TCS');
+
+    const empty = filterAndSortScreenerStocks(sampleStocks, {
+      exchange: 'BSE',
+      moveFilter: 'GAINERS',
     });
-    assert.equal(results.length, 0);
+    assert.equal(empty.length, 0);
   });
 });

@@ -4,12 +4,12 @@
  * PostgreSQL historical candle records, Redis caching, and the Python FastAPI ML microservice.
  */
 
-import prisma from '../config/prisma.js';
 import cacheService, { CACHE_TTL } from '../services/cache.service.js';
 import mlClientService from '../services/mlClient.service.js';
 import metricsRegistry from '../services/metrics.service.js';
 import { resolveStockIdentifier } from './stock.controller.js';
 import { AppError } from '../middleware/errorHandler.js';
+import { fetchLatestChronologicalCandles } from '../utils/candleQuery.js';
 
 const ALLOWED_EXCHANGES = new Set(['NSE', 'BSE']);
 const ALLOWED_HORIZONS = new Set([1, 3, 5]);
@@ -96,53 +96,31 @@ export async function getStockPredictions(req, res, next) {
       },
     });
 
-    // 3. Query latest 300 daily candles from PostgreSQL in DESCENDING timestamp order
-    let rawCandles;
-    try {
-      rawCandles = await prisma.historicalPrice.findMany({
-        where: {
-          stockId: stock.id,
-          interval: '1D',
-        },
-        orderBy: [
-          { timestamp: 'desc' },
-          { id: 'desc' },
-        ],
-        take: 300,
-      });
-    } catch (dbErr) {
-      if (
-        dbErr.code === 'P1001' ||
-        dbErr.name === 'PrismaClientInitializationError' ||
-        dbErr.message?.includes('Can\'t reach database server')
-      ) {
-        throw new AppError(
-          'Database service temporarily unavailable. Failed to query historical market data.',
-          503,
-          'DATABASE_UNAVAILABLE'
-        );
-      }
-      throw dbErr;
-    }
+    // 3. Query latest 300 daily candles from PostgreSQL (DESC window reversed to ASC, obeying MARKET_DATA_SERVE_MAX_DATE)
+    const {
+      candles: chronologicalCandles,
+      latestTimestamp,
+      maxServeDate,
+    } = await fetchLatestChronologicalCandles({
+      stockId: stock.id,
+      interval: '1D',
+      limit: 300,
+    });
 
     // 4. Enforce minimum of 200 daily sessions for algorithmic warm-up
-    if (!rawCandles || rawCandles.length < 200) {
+    if (!chronologicalCandles || chronologicalCandles.length < 200) {
       metricsRegistry.recordPrediction(horizonFilter || 'all', 'insufficient_data');
       throw new AppError(
-        `Insufficient historical daily candle data for "${stock.symbol}". At least 200 trading sessions are required for algorithmic feature warm-up (found ${rawCandles ? rawCandles.length : 0}).`,
+        `Insufficient historical daily candle data for "${stock.symbol}". At least 200 trading sessions are required for algorithmic feature warm-up (found ${chronologicalCandles ? chronologicalCandles.length : 0}).`,
         400,
         'INSUFFICIENT_HISTORICAL_DATA'
       );
     }
 
-    // 5. Construct deterministic cache key incorporating stock, exchange, and latest candle timestamp
-    const latestCandle = rawCandles[0];
-    const latestTimestamp = latestCandle.timestamp instanceof Date
-      ? latestCandle.timestamp.toISOString()
-      : String(latestCandle.timestamp);
-    const asOfDate = latestTimestamp.split('T')[0];
-
-    const cacheIdentifier = `${stock.id}:${stock.exchange.code}:${latestTimestamp}:h${horizonFilter || 'all'}`;
+    // 5. Construct deterministic cache key incorporating stock, exchange, date ceiling, and latest candle timestamp
+    const asOfDate = latestTimestamp ? latestTimestamp.split('T')[0] : null;
+    const ceilingSuffix = maxServeDate ? `:max=${maxServeDate.toISOString()}` : '';
+    const cacheIdentifier = `${stock.id}:${stock.exchange.code}:${latestTimestamp}:h${horizonFilter || 'all'}${ceilingSuffix}`;
     const cacheKey = cacheService.buildKey('stocks:predictions', cacheIdentifier);
 
     // 6. Check Redis cache (fails open if Redis is unavailable)
@@ -167,8 +145,7 @@ export async function getStockPredictions(req, res, next) {
       });
     }
 
-    // 7. Reverse raw candles into strict chronological (ascending) order before passing to ML
-    const chronologicalCandles = [...rawCandles].reverse();
+    // 7. Invoke FastAPI multi-horizon inference service (candles already chronological ascending)
 
     // 8. Invoke FastAPI multi-horizon inference service
     const mlResponse = await mlClientService.predictMultiHorizon(stock.symbol, {

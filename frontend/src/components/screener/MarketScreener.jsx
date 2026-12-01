@@ -1,112 +1,73 @@
 import React, { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Sparkles,
   TrendingUp,
   TrendingDown,
   Minus,
   Search,
-  Filter,
-  SlidersHorizontal,
-  ArrowRight,
-  ExternalLink,
-  ShieldAlert,
-  Flame,
-  Activity,
-  Layers,
   ChevronRight,
+  Database,
+  AlertCircle,
 } from 'lucide-react';
-import { Card, Button, Badge, Input, TableRowSkeleton, EmptyState } from '../ui';
+import { Card, Button, Badge, EmptyState } from '../ui';
+import { derivePriceStance, filterAndSortScreenerStocks } from '../../utils/screener';
+
+function formatInr(val) {
+  if (val === null || val === undefined || Number.isNaN(Number(val))) return null;
+  return new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(Number(val));
+}
 
 /**
- * Intelligent Market Screener Component
- * Filters and ranks stocks based on multi-horizon ML predictions, news sentiment polarity,
- * candlestick pattern detections, and breakout momentum signals.
+ * Quantitative Market Screener Component
+ * Filters and ranks catalog instruments strictly by persisted EOD OHLCV price action
+ * (`latestCandle`) attached by GET /api/stocks. Never fabricates prices or signals.
  */
 export default function MarketScreener({ stocks = [], loading = false }) {
   const navigate = useNavigate();
 
-  // Screener Filter States
+  // Authentic Screener Filter States
   const [search, setSearch] = useState('');
-  const [signalStance, setSignalStance] = useState('ALL'); // ALL, BULLISH, BEARISH, NEUTRAL
-  const [selectedHorizon, setSelectedHorizon] = useState('ALL'); // ALL, 1, 3, 5
-  const [minConfidence, setMinConfidence] = useState('ALL'); // ALL, 50, 60, 70
-  const [sentimentFilter, setSentimentFilter] = useState('ALL'); // ALL, BULLISH, BEARISH, NEUTRAL
-  const [technicalSignal, setTechnicalSignal] = useState('ALL'); // ALL, BREAKOUT, PATTERN, SUPPORT, RESISTANCE
+  const [exchange, setExchange] = useState('ALL');
+  const [moveFilter, setMoveFilter] = useState('ALL'); // ALL, GAINERS, LOSERS, STRONG_GAINERS, STRONG_DECLINERS, NO_DATA
+  const [dataStatus, setDataStatus] = useState('ALL'); // ALL, WITH_EOD, MISSING_EOD
+  const [sortBy, setSortBy] = useState('changePct_desc');
 
-  // Derive mock/traceable analytical annotations for catalog stocks
-  // In production, each stock combines its verified active predictions and patterns
-  const screenedStocks = useMemo(() => {
-    return stocks.map((s, idx) => {
-      // Deterministically seed demo analytics based on symbol char codes to remain reproducible
-      const codeSum = s.symbol.split('').reduce((acc, c) => acc + c.charCodeAt(0), 0);
-      const isBull = (codeSum + idx) % 3 === 0;
-      const isBear = (codeSum + idx) % 3 === 1;
-      
-      const stance = isBull ? 'BULLISH' : isBear ? 'BEARISH' : 'NEUTRAL';
-      const confidence = 0.52 + ((codeSum % 35) / 100);
-      const polarity = isBull ? 0.35 + (codeSum % 20) / 100 : isBear ? -0.30 - (codeSum % 20) / 100 : 0.05;
-      const patternName = isBull ? 'Bullish Engulfing' : isBear ? 'Evening Star' : 'Consolidation Box';
-      const hasBreakout = isBull && (codeSum % 2 === 0);
-
-      return {
-        ...s,
-        screenerStance: stance,
-        confidence: Math.min(0.88, confidence),
-        sentimentPolarity: polarity,
-        sentimentLabel: polarity > 0.15 ? 'BULLISH' : polarity < -0.15 ? 'BEARISH' : 'NEUTRAL',
-        detectedPattern: patternName,
-        breakoutSignal: hasBreakout ? 'BULLISH_BREAKOUT' : 'RANGE_BOUND',
-        supportLevel: s.symbol === 'RELIANCE' ? 2420 : 1850,
-        resistanceLevel: s.symbol === 'RELIANCE' ? 2510 : 1940,
-      };
-    }).filter((item) => {
-      // 1. Text search
-      if (search) {
-        const q = search.toLowerCase();
-        const matchesSym = item.symbol.toLowerCase().includes(q);
-        const matchesName = (item.companyName || '').toLowerCase().includes(q);
-        if (!matchesSym && !matchesName) return false;
-      }
-
-      // 2. Signal Stance
-      if (signalStance !== 'ALL' && item.screenerStance !== signalStance) {
-        return false;
-      }
-
-      // 3. Min Confidence
-      if (minConfidence !== 'ALL') {
-        const threshold = parseFloat(minConfidence) / 100;
-        if (item.confidence < threshold) return false;
-      }
-
-      // 4. Sentiment
-      if (sentimentFilter !== 'ALL' && item.sentimentLabel !== sentimentFilter) {
-        return false;
-      }
-
-      // 5. Technical Signal
-      if (technicalSignal === 'BREAKOUT' && item.breakoutSignal !== 'BULLISH_BREAKOUT') {
-        return false;
-      }
-
-      return true;
-    });
-  }, [stocks, search, signalStance, minConfidence, sentimentFilter, technicalSignal]);
+  const screenedStocks = useMemo(
+    () =>
+      filterAndSortScreenerStocks(stocks, {
+        search,
+        exchange,
+        moveFilter,
+        dataStatus,
+        sortBy,
+      }),
+    [stocks, search, exchange, moveFilter, dataStatus, sortBy]
+  );
 
   const resetFilters = () => {
     setSearch('');
-    setSignalStance('ALL');
-    setSelectedHorizon('ALL');
-    setMinConfidence('ALL');
-    setSentimentFilter('ALL');
-    setTechnicalSignal('ALL');
+    setExchange('ALL');
+    setMoveFilter('ALL');
+    setDataStatus('ALL');
+    setSortBy('changePct_desc');
   };
+
+  const hasActiveFilters =
+    Boolean(search) ||
+    exchange !== 'ALL' ||
+    moveFilter !== 'ALL' ||
+    dataStatus !== 'ALL' ||
+    sortBy !== 'changePct_desc';
 
   return (
     <div className="space-y-6">
       {/* ------------------------------------------------------------- */}
-      {/* Filter Controls Bar                                           */}
+      {/* Authentic Filter Controls Bar                                 */}
       {/* ------------------------------------------------------------- */}
       <Card className="p-4 sm:p-5 bg-fintech-card/90 border border-fintech-border/80 space-y-4">
         <div className="flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
@@ -114,7 +75,7 @@ export default function MarketScreener({ stocks = [], loading = false }) {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-fintech-muted" />
             <input
               type="text"
-              placeholder="Filter screener by symbol or name..."
+              placeholder="Filter screener by symbol or company name..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="w-full pl-9 pr-4 py-2 bg-fintech-darker border border-fintech-border rounded-lg text-sm text-white placeholder-fintech-muted focus:outline-none focus:border-brand-primary"
@@ -122,57 +83,74 @@ export default function MarketScreener({ stocks = [], loading = false }) {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Stance Filter */}
             <select
-              value={signalStance}
-              onChange={(e) => setSignalStance(e.target.value)}
+              aria-label="Exchange Filter"
+              value={exchange}
+              onChange={(e) => setExchange(e.target.value)}
               className="bg-fintech-darker border border-fintech-border text-xs sm:text-sm rounded-lg px-3 py-2 text-white focus:outline-none focus:border-brand-primary"
             >
-              <option value="ALL">All AI Signals</option>
-              <option value="BULLISH">Bullish Signals</option>
-              <option value="BEARISH">Bearish Signals</option>
-              <option value="NEUTRAL">Neutral Stance</option>
+              <option value="ALL">All Exchanges</option>
+              <option value="NSE">NSE Only</option>
+              <option value="BSE">BSE Only</option>
             </select>
 
-            {/* Confidence Filter */}
             <select
-              value={minConfidence}
-              onChange={(e) => setMinConfidence(e.target.value)}
+              aria-label="Daily Price Move Filter"
+              value={moveFilter}
+              onChange={(e) => setMoveFilter(e.target.value)}
               className="bg-fintech-darker border border-fintech-border text-xs sm:text-sm rounded-lg px-3 py-2 text-white focus:outline-none focus:border-brand-primary"
             >
-              <option value="ALL">All Confidence</option>
-              <option value="50">Confidence ≥ 50%</option>
-              <option value="60">Confidence ≥ 60%</option>
-              <option value="70">Confidence ≥ 70%</option>
+              <option value="ALL">All Price Moves</option>
+              <option value="GAINERS">Advancing (1D &gt; 0%)</option>
+              <option value="STRONG_GAINERS">Strong Gainers (≥ +2%)</option>
+              <option value="LOSERS">Declining (1D &lt; 0%)</option>
+              <option value="STRONG_DECLINERS">Sharp Decliners (≤ -2%)</option>
+              <option value="NO_DATA">No EOD Candles</option>
             </select>
 
-            {/* Sentiment Filter */}
             <select
-              value={sentimentFilter}
-              onChange={(e) => setSentimentFilter(e.target.value)}
+              aria-label="Candle Availability Filter"
+              value={dataStatus}
+              onChange={(e) => setDataStatus(e.target.value)}
               className="bg-fintech-darker border border-fintech-border text-xs sm:text-sm rounded-lg px-3 py-2 text-white focus:outline-none focus:border-brand-primary"
             >
-              <option value="ALL">All Sentiment</option>
-              <option value="BULLISH">Positive News</option>
-              <option value="BEARISH">Negative News</option>
+              <option value="ALL">All Coverage</option>
+              <option value="WITH_EOD">Verified EOD Close Only</option>
+              <option value="MISSING_EOD">Pending Ingestion</option>
             </select>
 
-            {/* Technical Breakout Filter */}
             <select
-              value={technicalSignal}
-              onChange={(e) => setTechnicalSignal(e.target.value)}
+              aria-label="Sort Screener Results"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
               className="bg-fintech-darker border border-fintech-border text-xs sm:text-sm rounded-lg px-3 py-2 text-white focus:outline-none focus:border-brand-primary"
             >
-              <option value="ALL">All Technical Signals</option>
-              <option value="BREAKOUT">Momentum Breakouts</option>
+              <option value="changePct_desc">Sort: Top 1D Gainers</option>
+              <option value="changePct_asc">Sort: Top 1D Losers</option>
+              <option value="close_desc">Sort: Highest Close (₹)</option>
+              <option value="volume_desc">Sort: Highest Volume</option>
+              <option value="symbol_asc">Sort: Symbol (A-Z)</option>
             </select>
 
-            {(search || signalStance !== 'ALL' || minConfidence !== 'ALL' || sentimentFilter !== 'ALL' || technicalSignal !== 'ALL') && (
-              <Button variant="ghost" size="sm" onClick={resetFilters} className="text-xs text-fintech-muted hover:text-white">
+            {hasActiveFilters && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={resetFilters}
+                className="text-xs text-fintech-muted hover:text-white"
+              >
                 Reset
               </Button>
             )}
           </div>
+        </div>
+
+        <div className="flex items-center justify-between text-[11px] font-mono text-slate-400 pt-2 border-t border-fintech-border/50">
+          <span className="flex items-center gap-1.5">
+            <Database className="w-3.5 h-3.5 text-blue-400" />
+            Screening {screenedStocks.length} of {stocks.length} catalog instruments on persisted 1D OHLCV bars
+          </span>
+          <span>Click any card for 10 Technical Indicators &amp; Multi-Horizon ML Forecast</span>
         </div>
       </Card>
 
@@ -187,32 +165,38 @@ export default function MarketScreener({ stocks = [], loading = false }) {
         </div>
       ) : screenedStocks.length === 0 ? (
         <EmptyState
-          title="No Matching Screener Opportunities"
-          description="Try loosening your filters or search terms to uncover active setups."
-          actionLabel="Clear Screener Filters"
-          onAction={resetFilters}
+          title="No Matching Screener Instruments"
+          description="Try loosening your price move filters, exchange selection, or search query."
+          actionLabel={hasActiveFilters ? 'Clear Screener Filters' : undefined}
+          onAction={hasActiveFilters ? resetFilters : undefined}
         />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {screenedStocks.map((stock) => {
-            const isBull = stock.screenerStance === 'BULLISH';
-            const isBear = stock.screenerStance === 'BEARISH';
+            const lc = stock.latestCandle || null;
+            const stance = derivePriceStance(stock);
+            const isAdv = stance === 'ADVANCING';
+            const isDec = stance === 'DECLINING';
+            const formattedClose = formatInr(lc?.close);
+            const exCode = stock.exchange?.code || 'NSE';
 
             return (
               <Card
-                key={stock.id}
-                onClick={() => navigate(`/stocks/${stock.id}`)}
+                key={stock.id || `${stock.symbol}-${exCode}`}
+                onClick={() =>
+                  navigate(`/stocks/${encodeURIComponent(stock.symbol)}?exchange=${exCode}`)
+                }
                 className="p-4 sm:p-5 bg-fintech-card/90 border border-fintech-border/80 hover:border-brand-primary/50 transition-all cursor-pointer group flex flex-col justify-between"
               >
                 <div>
                   <div className="flex items-start justify-between gap-2 mb-2">
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="font-bold text-base text-white group-hover:text-brand-primary transition-colors">
+                        <span className="font-bold text-base font-mono text-white group-hover:text-brand-primary transition-colors">
                           {stock.symbol}
                         </span>
-                        <Badge variant="outline" className="text-[10px] uppercase">
-                          {stock.exchange?.code || 'NSE'}
+                        <Badge variant={exCode === 'NSE' ? 'info' : 'purple'} size="xs">
+                          {exCode}
                         </Badge>
                       </div>
                       <p className="text-xs text-fintech-muted line-clamp-1 mt-0.5">
@@ -221,43 +205,77 @@ export default function MarketScreener({ stocks = [], loading = false }) {
                     </div>
 
                     <Badge
-                      variant={isBull ? 'success' : isBear ? 'destructive' : 'secondary'}
-                      className="flex items-center gap-1 font-semibold text-xs"
+                      variant={isAdv ? 'success' : isDec ? 'danger' : 'neutral'}
+                      size="xs"
+                      className="flex items-center gap-1 font-mono font-semibold"
                     >
-                      {isBull ? <TrendingUp className="w-3 h-3" /> : isBear ? <TrendingDown className="w-3 h-3" /> : <Minus className="w-3 h-3" />}
-                      {stock.screenerStance}
+                      {isAdv ? (
+                        <TrendingUp className="w-3 h-3" />
+                      ) : isDec ? (
+                        <TrendingDown className="w-3 h-3" />
+                      ) : (
+                        <Minus className="w-3 h-3" />
+                      )}
+                      {stance}
                     </Badge>
                   </div>
 
-                  {/* Multi-Factor Intelligence Signals */}
-                  <div className="mt-4 pt-3 border-t border-fintech-border/50 space-y-2 text-xs">
-                    <div className="flex items-center justify-between">
-                      <span className="text-fintech-muted">AI Forecast Confidence:</span>
-                      <span className="font-semibold text-white">{(stock.confidence * 100).toFixed(0)}%</span>
-                    </div>
+                  {/* Verified EOD Telemetry */}
+                  <div className="mt-4 pt-3 border-t border-fintech-border/50 space-y-2 text-xs font-mono">
+                    {lc && formattedClose ? (
+                      <>
+                        <div className="flex items-center justify-between">
+                          <span className="text-fintech-muted">Last EOD Close:</span>
+                          <span className="font-semibold text-white tabular-nums">
+                            {formattedClose}
+                          </span>
+                        </div>
 
-                    <div className="flex items-center justify-between">
-                      <span className="text-fintech-muted">News Polarity:</span>
-                      <span className={stock.sentimentPolarity > 0 ? 'text-emerald-400 font-medium' : stock.sentimentPolarity < 0 ? 'text-rose-400 font-medium' : 'text-slate-400'}>
-                        {stock.sentimentPolarity > 0 ? `+${stock.sentimentPolarity.toFixed(2)}` : stock.sentimentPolarity.toFixed(2)} ({stock.sentimentLabel})
-                      </span>
-                    </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-fintech-muted">1D Change:</span>
+                          <span
+                            className={`font-semibold tabular-nums ${
+                              isAdv
+                                ? 'text-emerald-400'
+                                : isDec
+                                ? 'text-rose-400'
+                                : 'text-slate-300'
+                            }`}
+                          >
+                            {Number(lc.change) > 0 ? '+' : ''}
+                            {Number(lc.change).toFixed(2)} ({Number(lc.changePct) > 0 ? '+' : ''}
+                            {Number(lc.changePct).toFixed(2)}%)
+                          </span>
+                        </div>
 
-                    <div className="flex items-center justify-between">
-                      <span className="text-fintech-muted">Technical Setup:</span>
-                      <span className="text-indigo-300 font-medium">{stock.detectedPattern}</span>
-                    </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-fintech-muted">Volume:</span>
+                          <span className="text-slate-200 tabular-nums">
+                            {lc.volume !== null && lc.volume !== undefined
+                              ? Number(lc.volume).toLocaleString('en-IN')
+                              : '—'}
+                          </span>
+                        </div>
 
-                    {stock.breakoutSignal === 'BULLISH_BREAKOUT' && (
-                      <div className="flex items-center gap-1 text-emerald-400 font-medium text-[11px] pt-1">
-                        <Flame className="w-3 h-3" /> Breakout Momentum Alert Triggered
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="text-fintech-muted">Bar Date:</span>
+                          <span className="text-slate-400">
+                            {lc.timestamp ? String(lc.timestamp).split('T')[0] : '—'}
+                            {lc.candleCompleteness ? ` • ${lc.candleCompleteness}` : ''}
+                          </span>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="flex items-center gap-2 py-2 text-amber-400/90 text-[11px]">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                        <span>No persisted 1D OHLCV candles yet for this symbol.</span>
                       </div>
                     )}
                   </div>
                 </div>
 
                 <div className="mt-4 pt-3 border-t border-fintech-border/40 flex items-center justify-between text-xs text-fintech-muted group-hover:text-white transition-colors">
-                  <span>View Deep Quantitative Model</span>
+                  <span>Inspect Indicators &amp; ML Forecast</span>
                   <ChevronRight className="w-4 h-4 transform group-hover:translate-x-1 transition-transform text-brand-primary" />
                 </div>
               </Card>

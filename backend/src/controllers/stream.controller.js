@@ -1,28 +1,137 @@
 import crypto from 'node:crypto';
 import prisma from '../config/prisma.js';
 import logger from '../utils/logger.js';
+import { marketDataProvider } from '../providers/index.js';
+import tokenService from '../services/token.service.js';
+import { fetchLatestChronologicalCandles } from '../utils/candleQuery.js';
+import {
+  isTradingDay,
+  getKolkataTimeParts,
+  classifyCandleCompleteness,
+} from '../utils/tradingCalendar.js';
 
 // Active connected SSE clients: clientId -> { res, symbols: Set<string>, intervalId, heartbeatId }
 export const activeStreamClients = new Map();
 
 /**
- * Checks if the Indian equity market (NSE/BSE) is currently in a regular trading session (09:15-15:30 IST).
+ * Checks if the Indian equity market (NSE/BSE) is currently in a regular trading session (09:15-15:30 IST)
+ * on an official trading day (excluding weekends and exchange holidays).
  */
 export function isIndianMarketOpen(now = new Date()) {
-  const istOffsetMinutes = 330; // UTC+5:30
-  const utcMillis = now.getTime() + now.getTimezoneOffset() * 60000;
-  const istDate = new Date(utcMillis + istOffsetMinutes * 60000);
+  if (!isTradingDay(now)) return false;
+  const { minutesOfDay } = getKolkataTimeParts(now);
+  // 09:15 is 555; 15:30 is 930
+  return minutesOfDay >= 555 && minutesOfDay <= 930;
+}
 
-  const day = istDate.getDay();
-  // Saturday (6) or Sunday (0)
-  if (day === 0 || day === 6) return false;
+/**
+ * Resolves authentic quote snapshots for a list of stocks using live Upstox quotes
+ * (when session token is active and market is open) or latest verified historical closes
+ * from PostgreSQL. Never synthesizes or randomizes prices.
+ *
+ * @param {Array<Object>} stocks
+ * @param {Object} [deps]
+ * @returns {Promise<{ quotes: Array<Object>, unavailable: Array<Object> }>}
+ */
+export async function resolveStreamQuotes(stocks = [], deps = {}) {
+  const provider = deps.provider || marketDataProvider;
+  const tokens = deps.tokenManager || tokenService;
+  const candleFetcher = deps.candleFetcher || fetchLatestChronologicalCandles;
+  const now = deps.now || new Date();
+  const marketOpen = isIndianMarketOpen(now);
 
-  const hours = istDate.getHours();
-  const minutes = istDate.getMinutes();
-  const timeInMinutes = hours * 60 + minutes;
+  let upstoxActive = false;
+  try {
+    const status = await tokens.getTokenStatus();
+    upstoxActive = Boolean(status?.active);
+  } catch {
+    upstoxActive = false;
+  }
 
-  // 09:15 is 9*60 + 15 = 555; 15:30 is 15*60 + 30 = 930
-  return timeInMinutes >= 555 && timeInMinutes <= 930;
+  let liveQuoteMap = new Map();
+  if (upstoxActive && marketOpen) {
+    const keys = stocks.map((s) => s.instrumentToken).filter(Boolean);
+    if (keys.length > 0) {
+      try {
+        liveQuoteMap = await provider.getQuotes(keys);
+      } catch (err) {
+        logger.warn(`[SSE] Live Upstox quote batch failed, falling back to stored close: ${err.message}`);
+      }
+    }
+  }
+
+  const quotes = [];
+  const unavailable = [];
+
+  for (const stock of stocks) {
+    const liveItem =
+      (stock.instrumentToken && liveQuoteMap.get(stock.instrumentToken)) ||
+      Array.from(liveQuoteMap.values()).find((q) => q.symbol === stock.symbol);
+
+    if (liveItem && Number.isFinite(liveItem.lastPrice) && liveItem.lastPrice > 0) {
+      quotes.push({
+        symbol: stock.symbol,
+        exchange: stock.exchange?.code || 'NSE',
+        price: liveItem.lastPrice,
+        change: Number((liveItem.netChange ?? 0).toFixed(2)),
+        changePct: Number((liveItem.percentageChange ?? 0).toFixed(2)),
+        available: true,
+        dataFreshness: 'LIVE',
+        candleCompleteness: 'IN_PROGRESS',
+        timestamp: liveItem.marketTimestamp || now.toISOString(),
+      });
+      continue;
+    }
+
+    try {
+      const { candles } = await candleFetcher({
+        stockId: stock.id,
+        interval: '1D',
+        limit: 2,
+      });
+
+      if (candles.length > 0) {
+        const latest = candles[candles.length - 1];
+        const prev = candles.length >= 2 ? candles[candles.length - 2] : null;
+        const closePrice = parseFloat(latest.close.toString());
+        const refPrice = prev ? parseFloat(prev.close.toString()) : parseFloat(latest.open.toString());
+        const change = closePrice - refPrice;
+        const changePct = refPrice > 0 ? (change / refPrice) * 100 : 0;
+        const tsIso = latest.timestamp instanceof Date ? latest.timestamp.toISOString() : String(latest.timestamp);
+
+        quotes.push({
+          symbol: stock.symbol,
+          exchange: stock.exchange?.code || 'NSE',
+          price: Number(closePrice.toFixed(2)),
+          change: Number(change.toFixed(2)),
+          changePct: Number(changePct.toFixed(2)),
+          available: true,
+          dataFreshness: 'HISTORICAL_CLOSE',
+          candleCompleteness: classifyCandleCompleteness({
+            timestamp: tsIso,
+            interval: '1D',
+            now,
+          }),
+          timestamp: tsIso,
+        });
+        continue;
+      }
+    } catch (err) {
+      logger.warn(`[SSE] Failed querying stored candle for ${stock.symbol}: ${err.message}`);
+    }
+
+    unavailable.push({
+      symbol: stock.symbol,
+      exchange: stock.exchange?.code || 'NSE',
+      price: null,
+      available: false,
+      dataFreshness: 'UNAVAILABLE',
+      reason: upstoxActive ? 'NO_LIVE_OR_HISTORICAL_DATA' : 'LIVE_FEED_UNAVAILABLE',
+      timestamp: now.toISOString(),
+    });
+  }
+
+  return { quotes, unavailable };
 }
 
 /**
@@ -64,59 +173,74 @@ export async function streamMarketData(req, res) {
     session: marketOpen ? 'REGULAR_TRADING' : 'POST_MARKET',
     message: marketOpen
       ? 'Live Indian market session active.'
-      : 'Indian market is currently closed. Serving latest closing quotes.',
+      : 'Indian market is currently closed. Serving latest verified closing quotes where available.',
     timestamp: new Date().toISOString(),
   })}\n\n`);
 
-  // 4. Send initial quotes for subscribed symbols from database
-  try {
-    const symbolList = Array.from(symbols);
-    const whereClause = symbolList.length > 0
-      ? { symbol: { in: symbolList } }
-      : { isActive: true };
+  const symbolList = Array.from(symbols);
+  const broadcastAuthenticSnapshot = async () => {
+    if (res.writableEnded || res.destroyed) return;
+    try {
+      const whereClause = symbolList.length > 0
+        ? { symbol: { in: symbolList }, isActive: true }
+        : { isActive: true };
 
-    const stocks = await prisma.stock.findMany({
-      where: whereClause,
-      take: 10,
-      include: { exchange: true },
-    });
+      const stocks = await prisma.stock.findMany({
+        where: whereClause,
+        take: 10,
+        include: { exchange: true },
+      });
 
-    for (const stock of stocks) {
-      // Deterministically derive price baseline
-      const basePrice = stock.symbol === 'RELIANCE' ? 2450.0 : stock.symbol === 'TCS' ? 3850.0 : 1500.0;
-      res.write(`event: quote\ndata: ${JSON.stringify({
-        symbol: stock.symbol,
-        exchange: stock.exchange?.code || 'NSE',
-        price: basePrice,
-        change: 12.5,
-        changePct: 0.51,
-        timestamp: new Date().toISOString(),
-      })}\n\n`);
+      if (stocks.length === 0) {
+        res.write(`event: market_unavailable\ndata: ${JSON.stringify({
+          subscribedSymbols: symbolList,
+          available: false,
+          dataFreshness: 'UNAVAILABLE',
+          reason: 'NO_MATCHING_INSTRUMENTS',
+          timestamp: new Date().toISOString(),
+        })}\n\n`);
+        return;
+      }
+
+      const { quotes, unavailable } = await resolveStreamQuotes(stocks);
+      for (const q of quotes) {
+        if (res.writableEnded || res.destroyed) return;
+        res.write(`event: quote\ndata: ${JSON.stringify(q)}\n\n`);
+      }
+      if (unavailable.length > 0 && !res.writableEnded && !res.destroyed) {
+        res.write(`event: market_unavailable\ndata: ${JSON.stringify({
+          symbols: unavailable,
+          available: false,
+          dataFreshness: 'UNAVAILABLE',
+          timestamp: new Date().toISOString(),
+        })}\n\n`);
+      }
+    } catch (err) {
+      logger.warn(`[SSE] Market snapshot unavailable: ${err.message}`);
+      if (!res.writableEnded && !res.destroyed) {
+        res.write(`event: market_unavailable\ndata: ${JSON.stringify({
+          subscribedSymbols: symbolList,
+          available: false,
+          dataFreshness: 'UNAVAILABLE',
+          reason: 'DATABASE_OR_FEED_UNAVAILABLE',
+          timestamp: new Date().toISOString(),
+        })}\n\n`);
+      }
     }
-  } catch (err) {
-    logger.warn(`[SSE] Could not fetch initial quotes: ${err.message}`);
-  }
+  };
 
-  // 5. Periodic price tick broadcast (every 3 seconds)
+  // 4. Send initial authentic snapshot (no synthetic fallback values)
+  await broadcastAuthenticSnapshot();
+
+  // 5. Periodic authentic poll tick (every 15 seconds during open session; 60s when closed)
+  const tickMs = marketOpen ? 15000 : 60000;
   const tickInterval = setInterval(() => {
     if (res.writableEnded || res.destroyed) {
       clearInterval(tickInterval);
       return;
     }
-
-    const symbolList = Array.from(symbols);
-    const targetSymbol = symbolList.length > 0 ? symbolList[Math.floor(Math.random() * symbolList.length)] : 'RELIANCE';
-    const delta = (Math.random() - 0.48) * 2.0; // slight random fluctuation
-    const mockPrice = 2450.0 + delta;
-
-    res.write(`event: quote\ndata: ${JSON.stringify({
-      symbol: targetSymbol,
-      price: parseFloat(mockPrice.toFixed(2)),
-      change: parseFloat(delta.toFixed(2)),
-      changePct: parseFloat(((delta / 2450) * 100).toFixed(2)),
-      timestamp: new Date().toISOString(),
-    })}\n\n`);
-  }, 3000);
+    broadcastAuthenticSnapshot().catch(() => {});
+  }, tickMs);
 
   // 6. Heartbeat / ping (every 15 seconds) to keep connections alive across reverse proxies
   const heartbeatInterval = setInterval(() => {

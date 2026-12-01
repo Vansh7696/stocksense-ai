@@ -16,6 +16,7 @@ import {
 export const HISTORICAL_INGESTION_LOCK_KEY = 'stocksense:lock:historical_ingestion';
 export const HISTORICAL_INGESTION_LOCK_TTL_SECONDS = 900; // 15 minutes
 export const DEFAULT_HISTORICAL_YEARS = 3; // Target 3-5 years of daily history
+export const ALLOWED_INGESTION_EXCHANGES = new Set(['NSE', 'BSE']);
 
 export const INITIAL_NSE_EQUITIES = [
   'RELIANCE',
@@ -63,10 +64,48 @@ export class HistoricalIngestionService {
     this.prisma = options.prisma || defaultPrisma;
     this.redisClient = options.redisClient !== undefined ? options.redisClient : defaultRedisClient;
     this.lockTtlSeconds = options.lockTtlSeconds || HISTORICAL_INGESTION_LOCK_TTL_SECONDS;
-    this._currentLockToken = null;
-    this._heartbeatInterval = null;
-    this._lockLost = false;
-    this._lockLostError = null;
+    this._legacyLockCtx = this._createLockContext();
+  }
+
+  _createLockContext() {
+    return {
+      token: null,
+      heartbeatInterval: null,
+      lockLost: false,
+      lockLostError: null,
+    };
+  }
+
+  get _currentLockToken() {
+    return this._legacyLockCtx.token;
+  }
+
+  set _currentLockToken(val) {
+    this._legacyLockCtx.token = val;
+  }
+
+  get _heartbeatInterval() {
+    return this._legacyLockCtx.heartbeatInterval;
+  }
+
+  set _heartbeatInterval(val) {
+    this._legacyLockCtx.heartbeatInterval = val;
+  }
+
+  get _lockLost() {
+    return this._legacyLockCtx.lockLost;
+  }
+
+  set _lockLost(val) {
+    this._legacyLockCtx.lockLost = val;
+  }
+
+  get _lockLostError() {
+    return this._legacyLockCtx.lockLostError;
+  }
+
+  set _lockLostError(val) {
+    this._legacyLockCtx.lockLostError = val;
   }
 
   /**
@@ -78,9 +117,10 @@ export class HistoricalIngestionService {
    * with HTTP 503 (INGESTION_LOCK_UNAVAILABLE) before querying broker APIs or database.
    *
    * @param {number} [ttlSeconds]
+   * @param {Object} [lockCtx] Isolated per-execution lock context
    * @returns {Promise<boolean>}
    */
-  async _acquireLock(ttlSeconds) {
+  async _acquireLock(ttlSeconds, lockCtx = this._legacyLockCtx) {
     const ttl = ttlSeconds || this.lockTtlSeconds;
     const token = crypto.randomUUID();
 
@@ -118,9 +158,9 @@ export class HistoricalIngestionService {
         'NX'
       );
       if (acquired === 'OK') {
-        this._currentLockToken = token;
-        this._lockLost = false;
-        this._lockLostError = null;
+        lockCtx.token = token;
+        lockCtx.lockLost = false;
+        lockCtx.lockLostError = null;
         return true;
       }
       return false;
@@ -137,14 +177,15 @@ export class HistoricalIngestionService {
   /**
    * Safely renews the distributed lock TTL using atomic Lua script.
    * Only extends the lock if the key still exists and is currently owned
-   * by this worker's unique token. Prevents renewing or touching another worker's lock.
+   * by this execution's unique token. Prevents renewing or touching another execution's lock.
    *
    * @param {number} [ttlSeconds]
+   * @param {Object} [lockCtx]
    * @returns {Promise<boolean>} True if successfully renewed, false if expired or owned by another worker
    */
-  async _renewLock(ttlSeconds) {
+  async _renewLock(ttlSeconds, lockCtx = this._legacyLockCtx) {
     const ttl = ttlSeconds || this.lockTtlSeconds;
-    const token = this._currentLockToken;
+    const token = lockCtx.token;
 
     if (!token || !this.redisClient) {
       return false;
@@ -167,22 +208,22 @@ end`;
       if (res === 1) {
         return true;
       }
-      this._lockLost = true;
-      this._lockLostError = new AppError(
+      lockCtx.lockLost = true;
+      lockCtx.lockLostError = new AppError(
         'Distributed lock renewal failed. Ingestion lock was lost or acquired by another process.',
         500,
         'INGESTION_LOCK_LOST'
       );
-      this._stopHeartbeat();
+      this._stopHeartbeat(lockCtx);
       return false;
     } catch (err) {
-      this._lockLost = true;
-      this._lockLostError = new AppError(
+      lockCtx.lockLost = true;
+      lockCtx.lockLostError = new AppError(
         `Distributed lock renewal failed due to Redis error: ${err.message}`,
         503,
         'INGESTION_LOCK_LOST'
       );
-      this._stopHeartbeat();
+      this._stopHeartbeat(lockCtx);
       return false;
     }
   }
@@ -192,50 +233,53 @@ end`;
    * during long-running ingestion jobs before the TTL window expires.
    *
    * @param {number} [ttlSeconds]
+   * @param {Object} [lockCtx]
    */
-  _startHeartbeat(ttlSeconds) {
-    this._stopHeartbeat();
+  _startHeartbeat(ttlSeconds, lockCtx = this._legacyLockCtx) {
+    this._stopHeartbeat(lockCtx);
     const ttl = ttlSeconds || this.lockTtlSeconds;
     // Renew every 1/3 of the TTL window (minimum 1 second)
     const intervalMs = Math.max(1000, Math.floor(ttl / 3) * 1000);
 
-    this._heartbeatInterval = setInterval(async () => {
+    lockCtx.heartbeatInterval = setInterval(async () => {
       try {
-        const renewed = await this._renewLock(ttl);
+        const renewed = await this._renewLock(ttl, lockCtx);
         if (!renewed) {
-          this._stopHeartbeat();
+          this._stopHeartbeat(lockCtx);
         }
       } catch {
-        this._stopHeartbeat();
+        this._stopHeartbeat(lockCtx);
       }
     }, intervalMs);
 
-    if (this._heartbeatInterval.unref) {
-      this._heartbeatInterval.unref();
+    if (lockCtx.heartbeatInterval.unref) {
+      lockCtx.heartbeatInterval.unref();
     }
   }
 
   /**
-   * Stops the background lock heartbeat.
+   * Stops the background lock heartbeat for the given execution context.
+   * @param {Object} [lockCtx]
    */
-  _stopHeartbeat() {
-    if (this._heartbeatInterval) {
-      clearInterval(this._heartbeatInterval);
-      this._heartbeatInterval = null;
+  _stopHeartbeat(lockCtx = this._legacyLockCtx) {
+    if (lockCtx.heartbeatInterval) {
+      clearInterval(lockCtx.heartbeatInterval);
+      lockCtx.heartbeatInterval = null;
     }
   }
 
   /**
-   * Asserts that this worker still holds the distributed ingestion lock.
+   * Asserts that this execution still holds the distributed ingestion lock.
    * Fails closed immediately by throwing INGESTION_LOCK_LOST if the lock
    * was lost, expired, or acquired by another process.
    *
+   * @param {Object} [lockCtx]
    * @throws {AppError} INGESTION_LOCK_LOST (500 or 503)
    */
-  async _assertLockHeld() {
-    if (this._lockLost) {
+  async _assertLockHeld(lockCtx = this._legacyLockCtx) {
+    if (lockCtx.lockLost) {
       throw (
-        this._lockLostError ||
+        lockCtx.lockLostError ||
         new AppError(
           'Distributed ingestion lock has been lost. Aborting processing.',
           500,
@@ -244,7 +288,7 @@ end`;
       );
     }
 
-    if (!this._currentLockToken) {
+    if (!lockCtx.token) {
       throw new AppError(
         'No active distributed ingestion lock is held by this worker.',
         500,
@@ -255,26 +299,26 @@ end`;
     if (this.redisClient) {
       try {
         const currentOwner = await this.redisClient.get(HISTORICAL_INGESTION_LOCK_KEY);
-        if (currentOwner !== this._currentLockToken) {
-          this._lockLost = true;
-          this._stopHeartbeat();
-          this._lockLostError = new AppError(
+        if (currentOwner !== lockCtx.token) {
+          lockCtx.lockLost = true;
+          this._stopHeartbeat(lockCtx);
+          lockCtx.lockLostError = new AppError(
             'Distributed lock ownership check failed. Lock was lost or acquired by another process.',
             500,
             'INGESTION_LOCK_LOST'
           );
-          throw this._lockLostError;
+          throw lockCtx.lockLostError;
         }
       } catch (err) {
         if (err.code === 'INGESTION_LOCK_LOST') throw err;
-        this._lockLost = true;
-        this._stopHeartbeat();
-        this._lockLostError = new AppError(
+        lockCtx.lockLost = true;
+        this._stopHeartbeat(lockCtx);
+        lockCtx.lockLostError = new AppError(
           `Distributed lock check failed due to Redis error: ${err.message}`,
           503,
           'INGESTION_LOCK_LOST'
         );
-        throw this._lockLostError;
+        throw lockCtx.lockLostError;
       }
     }
   }
@@ -283,14 +327,15 @@ end`;
    * Releases the distributed lock using atomic Lua compare-and-delete.
    *
    * @param {string} [tokenToRelease]
+   * @param {Object} [lockCtx]
    * @returns {Promise<boolean>}
    */
-  async _releaseLock(tokenToRelease) {
-    this._stopHeartbeat();
-    const token = tokenToRelease || this._currentLockToken;
-    this._currentLockToken = null;
-    this._lockLost = false;
-    this._lockLostError = null;
+  async _releaseLock(tokenToRelease, lockCtx = this._legacyLockCtx) {
+    this._stopHeartbeat(lockCtx);
+    const token = tokenToRelease || lockCtx.token;
+    lockCtx.token = null;
+    lockCtx.lockLost = false;
+    lockCtx.lockLostError = null;
 
     if (!token) {
       return false;
@@ -418,6 +463,7 @@ end`;
     const {
       symbols: rawSymbols,
       symbol: singleSymbol,
+      exchange = 'NSE',
       all = false,
       from,
       to,
@@ -428,11 +474,21 @@ end`;
       onProgress,
     } = options;
 
+    const normalizedExchange = typeof exchange === 'string' ? exchange.trim().toUpperCase() : '';
+    if (!ALLOWED_INGESTION_EXCHANGES.has(normalizedExchange)) {
+      throw new AppError(
+        `Unsupported exchange "${exchange}". Allowed exchanges: ${Array.from(ALLOWED_INGESTION_EXCHANGES).join(', ')}.`,
+        400,
+        'INVALID_EXCHANGE'
+      );
+    }
+
     const symbols = this._normalizeSymbols(rawSymbols || singleSymbol, all);
     const { fromDate, toDate } = this._validateDateRange(from, to, years);
+    const lockCtx = this._createLockContext();
 
-    // 1. Acquire distributed lock (fail-closed)
-    const lockAcquired = await this._acquireLock();
+    // 1. Acquire distributed lock (fail-closed) scoped to this execution
+    const lockAcquired = await this._acquireLock(this.lockTtlSeconds, lockCtx);
     if (!lockAcquired) {
       throw new AppError(
         'Historical market data ingestion is already running. Concurrent jobs are blocked.',
@@ -440,7 +496,7 @@ end`;
         'INGESTION_ALREADY_IN_PROGRESS'
       );
     }
-    this._startHeartbeat();
+    this._startHeartbeat(this.lockTtlSeconds, lockCtx);
 
     try {
       const perStockResults = [];
@@ -453,15 +509,15 @@ end`;
 
       // 2. Iterate through each target stock
       for (let sIdx = 0; sIdx < symbols.length; sIdx++) {
-        await this._assertLockHeld();
+        await this._assertLockHeld(lockCtx);
         const symbol = symbols[sIdx];
         const stockStartTime = Date.now();
 
-        // 2a. Resolve stock record from database
+        // 2a. Resolve stock record from database for the requested exchange
         const stock = await this.prisma.stock.findFirst({
           where: {
             symbol,
-            exchange: { code: 'NSE' },
+            exchange: { code: normalizedExchange },
             isActive: true,
           },
           include: { exchange: true },
@@ -470,8 +526,9 @@ end`;
         if (!stock) {
           perStockResults.push({
             symbol,
+            exchange: normalizedExchange,
             status: 'FAILED',
-            error: `Stock not found on NSE in database: "${symbol}"`,
+            error: `Stock not found on ${normalizedExchange} in database: "${symbol}"`,
             code: 'STOCK_NOT_FOUND',
             fetched: 0,
             inserted: 0,
@@ -493,12 +550,13 @@ end`;
         // 2b. Resolve exact Upstox instrument key
         let instrumentKey = stock.instrumentToken;
         if (!instrumentKey) {
-          instrumentKey = this.provider.resolveInstrumentKey(stock, 'NSE');
+          instrumentKey = this.provider.resolveInstrumentKey(stock, normalizedExchange);
         }
 
         if (!instrumentKey) {
           perStockResults.push({
             symbol,
+            exchange: normalizedExchange,
             instrumentKey: null,
             status: 'FAILED',
             error: `Unable to resolve verified Upstox instrument key for stock "${symbol}"`,
@@ -582,10 +640,10 @@ end`;
             {
               continueOnError: true,
               beforeChunk: async () => {
-                await this._assertLockHeld();
+                await this._assertLockHeld(lockCtx);
               },
               onChunk: async () => {
-                await this._assertLockHeld();
+                await this._assertLockHeld(lockCtx);
               },
             }
           );
@@ -600,6 +658,7 @@ end`;
           const errMsg = stockError?.message || 'Failed to retrieve historical candles from provider';
           perStockResults.push({
             symbol,
+            exchange: normalizedExchange,
             instrumentKey,
             status: 'FAILED',
             error: errMsg,
@@ -643,7 +702,7 @@ end`;
         // 2e. Persist valid candles to PostgreSQL
         let persistResult = { inserted: 0, updated: 0, skipped: 0, errors: [] };
         if (validCandles.length > 0) {
-          await this._assertLockHeld();
+          await this._assertLockHeld(lockCtx);
           persistResult = await this.persistence.persistBatch(
             stock.id,
             interval,
@@ -651,7 +710,7 @@ end`;
             {
               dryRun,
               beforeBatch: async () => {
-                await this._assertLockHeld();
+                await this._assertLockHeld(lockCtx);
               },
               onProgress: (current, total) => {
                 if (onProgress) {
@@ -674,7 +733,7 @@ end`;
 
         // 2f. Invalidate affected stock prices cache in Redis
         if (!dryRun && (persistResult.inserted > 0 || persistResult.updated > 0)) {
-          await this._assertLockHeld();
+          await this._assertLockHeld(lockCtx);
           await this.cacheService.invalidateStockPricesCache(stock.id);
         }
 
@@ -705,6 +764,7 @@ end`;
 
         perStockResults.push({
           symbol,
+          exchange: normalizedExchange,
           instrumentKey,
           status: stockStatus,
           requestedRange: { from: stockFromDate, to: stockToDate },
@@ -775,6 +835,7 @@ end`;
       const summaryPayload = {
         status: overallStatus,
         mode: dryRun ? 'DRY_RUN' : 'LIVE',
+        exchange: normalizedExchange,
         interval,
         dateRange: { from: fromDate, to: toDate },
         totalStocks: symbols.length,
@@ -825,9 +886,11 @@ end`;
       }
       throw err;
     } finally {
-      // 4. Always stop heartbeat and release distributed lock in finally block
-      this._stopHeartbeat();
-      await this._releaseLock();
+      // 4. Always stop heartbeat and release distributed lock scoped to this execution
+      this._stopHeartbeat(lockCtx);
+      if (lockCtx.token) {
+        await this._releaseLock(lockCtx.token, lockCtx);
+      }
     }
   }
 

@@ -4,7 +4,7 @@
  * heartbeat monitoring, and graceful fallback to HTTP polling during network degradation.
  */
 
-import { getStocks } from './api';
+import { getStocks, getStockPrices } from './api';
 
 export function createMarketStream({
   symbols = [],
@@ -24,22 +24,61 @@ export function createMarketStream({
 
   function startPollingFallback() {
     if (pollingInterval || isClosed) return;
-    onStatus({ status: 'FALLBACK_POLLING', message: 'SSE unavailable. Streaming via HTTP polling fallback.' });
+    onStatus({ status: 'FALLBACK_POLLING', message: 'SSE unavailable. Streaming latest verified quotes via HTTP polling.' });
 
     pollingInterval = setInterval(async () => {
       try {
         const res = await getStocks({ limit: 10 });
         const list = res?.data?.stocks || [];
-        list.forEach((stock) => {
-          onQuote({
-            symbol: stock.symbol,
-            price: 2450.0,
-            change: 0.0,
-            changePct: 0.0,
-            timestamp: new Date().toISOString(),
-            source: 'polling_fallback',
-          });
-        });
+        const targets = symbols.length > 0
+          ? list.filter((s) => symbols.includes(s.symbol))
+          : list.slice(0, 5);
+
+        await Promise.all(
+          targets.map(async (stock) => {
+            try {
+              const priceRes = await getStockPrices(stock.id, { interval: '1D', limit: 2, latest: true });
+              const candles = priceRes?.data?.candles || [];
+              if (candles.length === 0) {
+                onQuote({
+                  symbol: stock.symbol,
+                  price: null,
+                  available: false,
+                  dataFreshness: 'UNAVAILABLE',
+                  timestamp: new Date().toISOString(),
+                  source: 'polling_fallback',
+                });
+                return;
+              }
+              const latest = candles[candles.length - 1];
+              const prev = candles.length >= 2 ? candles[candles.length - 2] : null;
+              const price = parseFloat(latest.close);
+              const prevClose = prev ? parseFloat(prev.close) : parseFloat(latest.open);
+              const change = price - prevClose;
+              const changePct = prevClose > 0 ? (change / prevClose) * 100 : 0;
+
+              onQuote({
+                symbol: stock.symbol,
+                price,
+                change: parseFloat(change.toFixed(2)),
+                changePct: parseFloat(changePct.toFixed(2)),
+                available: true,
+                dataFreshness: 'HISTORICAL_CLOSE',
+                timestamp: latest.timestamp,
+                source: 'polling_fallback',
+              });
+            } catch {
+              onQuote({
+                symbol: stock.symbol,
+                price: null,
+                available: false,
+                dataFreshness: 'UNAVAILABLE',
+                timestamp: new Date().toISOString(),
+                source: 'polling_fallback',
+              });
+            }
+          })
+        );
       } catch (err) {
         onError(err);
       }

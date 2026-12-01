@@ -43,15 +43,7 @@ export default function App() {
               <Route path="dashboard" element={<DashboardPage />} />
               <Route path="login" element={<LoginPage />} />
               <Route path="register" element={<RegisterPage />} />
-              <Route
-                path="market-overview"
-                element={
-                  <PlaceholderPage
-                    title="Market Overview & Breadth"
-                    description="Comprehensive sector heatmaps, advance/decline ratios, and market breadth indicators across Indian equities."
-                  />
-                }
-              />
+              <Route path="market-overview" element={<DashboardPage />} />
               <Route path="stocks" element={<StockExplorerPage />} />
               <Route path="stocks/:id" element={<StockDetailPage />} />
               <Route path="watchlist" element={<WatchlistPage />} />
@@ -72,15 +64,7 @@ export default function App() {
                   />
                 }
               />
-              <Route
-                path="screener"
-                element={
-                  <PlaceholderPage
-                    title="Quantitative Stock Screener"
-                    description="Filter Indian equities across technical indicators (RSI, MACD, Bollinger Bands) and fundamental metrics."
-                  />
-                }
-              />
+              <Route path="screener" element={<StockExplorerPage defaultView="screener" />} />
               <Route
                 path="portfolio"
                 element={

@@ -26,6 +26,16 @@ export function getAlertQueue() {
 }
 
 /**
+ * Safely and idempotently closes the Alert BullMQ Queue handle if initialized.
+ */
+export async function closeAlertQueue() {
+  if (!alertQueueInstance) return;
+  const queueToClose = alertQueueInstance;
+  alertQueueInstance = null;
+  await queueToClose.close();
+}
+
+/**
  * Enqueue an alert evaluation task for a stock.
  *
  * @param {{ stockId: string, symbol?: string, currentPrice: number, candleTimestamp?: string|Date }} data

@@ -43,16 +43,37 @@ from app.services.splitting import (
 )
 
 
-# Fixture: Canonical historical candle slice (first 250 candles from RELIANCE)
+# Fixture: Strictly synthetic deterministic 250-bar OHLCV series (pre-quarantine dates only)
 @pytest.fixture(scope="module")
 def valid_candles() -> list[CandleInput]:
-    fixture_path = os.path.abspath(
-        os.path.join(os.path.dirname(__file__), "..", "data", "historical_candles_5stocks.json")
-    )
-    with open(fixture_path, "r", encoding="utf-8") as f:
-        data = json.load(f)
-    raw = data["RELIANCE"]["candles"][:250]
-    return [CandleInput(**c) for c in raw]
+    import datetime as dt
+    import numpy as np
+
+    rng = np.random.RandomState(2024)
+    candles: list[CandleInput] = []
+    cur = dt.date(2024, 1, 2)
+    price = 2400.0
+    while len(candles) < 250:
+        if cur.weekday() < 5:
+            ret = float(rng.normal(0.0005, 0.012))
+            open_p = round(max(100.0, price), 2)
+            close_p = round(max(100.0, open_p * (1.0 + ret)), 2)
+            high_p = round(max(open_p, close_p) * (1.0 + abs(float(rng.normal(0.004, 0.002)))), 2)
+            low_p = round(min(open_p, close_p) * (1.0 - abs(float(rng.normal(0.004, 0.002)))), 2)
+            vol = int(200000 + abs(float(rng.normal(0.0, 50000.0))))
+            candles.append(
+                CandleInput(
+                    timestamp=f"{cur.isoformat()}T09:15:00Z",
+                    open=open_p,
+                    high=high_p,
+                    low=low_p,
+                    close=close_p,
+                    volume=vol,
+                )
+            )
+            price = close_p
+        cur += dt.timedelta(days=1)
+    return candles
 
 
 # Fixture: Synthetic valid 23-feature dictionary
@@ -278,10 +299,12 @@ class TestInferenceSecurityAndIntegrity:
         with pytest.raises(ArtifactIntegrityError, match="integrity verification failed"):
             svc.registry.load_model("xgboost_h1_v1.0.0")
 
-    def test_quarantined_test_period_invariance(self):
-        # Verify boundary date constants
+    def test_quarantined_test_period_invariance(self, valid_candles):
+        # Verify boundary date constants and strictly pre-quarantine synthetic candles
         assert QUARANTINED_TEST_START_DATE == "2026-07-14"
         assert QUARANTINED_TEST_END_DATE == "2026-11-09"
+        for c in valid_candles:
+            assert str(c.timestamp)[:10] < QUARANTINED_TEST_START_DATE
 
 
 # =============================================================================

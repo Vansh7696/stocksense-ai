@@ -166,6 +166,37 @@ export function resolveInstrumentKey(stockOrSymbol, exchangeCode = 'NSE') {
 import { toDecimalSafeString } from '../../services/marketDataValidator.service.js';
 
 /**
+ * Normalizes a provider timestamp (ISO string, Date, or epoch seconds/ms) to a UTC ISO-8601 string.
+ */
+export function toIsoTimestampOrNull(rawTimestamp) {
+  if (rawTimestamp === null || rawTimestamp === undefined || rawTimestamp === '') {
+    return null;
+  }
+  if (rawTimestamp instanceof Date) {
+    return Number.isNaN(rawTimestamp.getTime()) ? null : rawTimestamp.toISOString();
+  }
+  if (typeof rawTimestamp === 'number') {
+    if (!Number.isFinite(rawTimestamp) || rawTimestamp <= 0) return null;
+    const ms = rawTimestamp < 1e12 ? rawTimestamp * 1000 : rawTimestamp;
+    const d = new Date(ms);
+    return Number.isNaN(d.getTime()) ? null : d.toISOString();
+  }
+  if (typeof rawTimestamp === 'string') {
+    const trimmed = rawTimestamp.trim();
+    if (!trimmed) return null;
+    if (/^\d+(\.\d+)?$/.test(trimmed)) {
+      const num = Number(trimmed);
+      const ms = num < 1e12 ? num * 1000 : num;
+      const d = new Date(ms);
+      return Number.isNaN(d.getTime()) ? null : d.toISOString();
+    }
+    const d = new Date(trimmed);
+    return Number.isNaN(d.getTime()) ? null : d.toISOString();
+  }
+  return null;
+}
+
+/**
  * Format Upstox V2 Quote response into internal quote object.
  *
  * @param {Object} rawItem - Single quote item from Upstox response
@@ -208,7 +239,7 @@ export function mapQuoteResponse(rawItem, instrumentKey) {
     percentageChange: rawItem.percentage_change != null ? Number(rawItem.percentage_change) : 0,
     averagePrice: rawItem.average_price != null ? Number(rawItem.average_price) : null,
     averagePriceDecimal: safeDecimal(rawItem.average_price),
-    marketTimestamp: rawItem.timestamp || null,
+    marketTimestamp: toIsoTimestampOrNull(rawItem.timestamp || rawItem.last_trade_time || null),
     upperCircuit: rawItem.upper_circuit_limit != null ? Number(rawItem.upper_circuit_limit) : null,
     lowerCircuit: rawItem.lower_circuit_limit != null ? Number(rawItem.lower_circuit_limit) : null,
     totalBuyQuantity: buyQty,
@@ -255,6 +286,7 @@ export function mapLtpResponse(rawItem, instrumentKey) {
     closePrice: rawItem.cp != null ? Number(rawItem.cp) : null,
     closePriceDecimal: safeDecimal(rawItem.cp),
     cp: rawItem.cp != null ? Number(rawItem.cp) : null,
+    marketTimestamp: toIsoTimestampOrNull(rawItem.timestamp || rawItem.last_trade_time || null),
     source: 'UPSTOX_V3',
     dataFreshness: 'LIVE',
   };

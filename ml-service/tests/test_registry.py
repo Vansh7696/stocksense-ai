@@ -468,25 +468,105 @@ class TestSchemaAndRuntimeCompatibility:
 
 
 # =============================================================================
-# 5. Authentic Canonical Dataset Three-Horizon Registration Tests
+# 5. Isolated Synthetic Three-Horizon Registration Tests
 # =============================================================================
 
+SYNTHETIC_DATASET_IDENTIFIER = "synthetic_test_fixture_5stocks_v1"
+
+
+def _build_synthetic_multi_stock_candles() -> dict:
+    """
+    Generates deterministic, in-memory synthetic OHLCV series across 5 symbols
+    strictly before any quarantined dates (2023-06-01 through 2025-12-31 weekdays),
+    guaranteeing zero access to canonical datasets on disk.
+    """
+    import datetime as dt
+
+    symbols = ["SYN_A", "SYN_B", "SYN_C", "SYN_D", "SYN_E"]
+    cur = dt.date(2023, 6, 1)
+    end = dt.date(2025, 12, 31)
+    weekdays = []
+    while cur <= end:
+        if cur.weekday() < 5:
+            weekdays.append(cur)
+        cur += dt.timedelta(days=1)
+
+    dataset = {}
+    for s_idx, sym in enumerate(symbols):
+        rng = np.random.RandomState(100 + s_idx)
+        price = 1500.0 + s_idx * 350.0
+        candles = []
+        for idx, d in enumerate(weekdays):
+            drift = 0.015 * np.sin(idx * 0.17 + s_idx) + rng.normal(0.0, 0.014)
+            open_p = round(max(100.0, price * (1.0 + rng.normal(0.0, 0.003))), 2)
+            close_p = round(max(100.0, open_p * (1.0 + drift)), 2)
+            high_p = round(max(open_p, close_p) * (1.0 + abs(rng.normal(0.004, 0.003))), 2)
+            low_p = round(min(open_p, close_p) * (1.0 - abs(rng.normal(0.004, 0.003))), 2)
+            vol = int(250000 + abs(rng.normal(0, 80000)))
+            candles.append({
+                "timestamp": f"{d.isoformat()}T09:15:00Z",
+                "open": open_p,
+                "high": high_p,
+                "low": low_p,
+                "close": close_p,
+                "volume": vol,
+            })
+            price = close_p
+        dataset[sym] = {"candles": candles}
+    return dataset
+
+
 @pytest.fixture(scope="module")
-def registered_registry(tmp_path_factory):
-    """Registers the three validation-selected models on the authentic canonical fixture."""
-    reg_dir = tmp_path_factory.mktemp("authentic_registry")
+def synthetic_candle_dataset() -> dict:
+    return _build_synthetic_multi_stock_candles()
+
+
+@pytest.fixture(scope="module")
+def registered_registry(tmp_path_factory, synthetic_candle_dataset):
+    """Registers the three validation-selected models on strictly synthetic in-memory data."""
+    import hashlib
+    reg_dir = tmp_path_factory.mktemp("synthetic_isolated_registry")
+    expected_sha256 = hashlib.sha256(
+        json.dumps(synthetic_candle_dataset, sort_keys=True).encode("utf-8")
+    ).hexdigest()
     registered_meta = register_selected_logistic_regression_models(
         registry_dir=str(reg_dir),
+        candle_data=synthetic_candle_dataset,
+        dataset_identifier=SYNTHETIC_DATASET_IDENTIFIER,
+        dataset_sha256=expected_sha256,
         version="1.0.0",
         overwrite=True,
     )
-    return ModelRegistry(registry_dir=str(reg_dir)), registered_meta, str(reg_dir)
+    return ModelRegistry(registry_dir=str(reg_dir)), registered_meta, str(reg_dir), expected_sha256
 
 
-class TestAuthenticDatasetThreeHorizonRegistration:
+class TestSyntheticIsolatedThreeHorizonRegistration:
+    def test_injected_registration_never_opens_canonical_dataset(self, tmp_path, synthetic_candle_dataset, monkeypatch):
+        """Regression test: ensures isolated test registration never opens historical_candles_5stocks.json."""
+        import builtins
+
+        real_open = builtins.open
+
+        def guarded_open(file, *args, **kwargs):
+            if "historical_candles_5stocks.json" in str(file):
+                raise AssertionError(f"Canonical dataset file must NEVER be opened in isolated registry test: {file}")
+            return real_open(file, *args, **kwargs)
+
+        monkeypatch.setattr(builtins, "open", guarded_open)
+
+        reg_dir = tmp_path / "strict_isolation_reg"
+        meta_dict = register_selected_logistic_regression_models(
+            registry_dir=str(reg_dir),
+            candle_data=synthetic_candle_dataset,
+            dataset_identifier=SYNTHETIC_DATASET_IDENTIFIER,
+            version="1.0.0",
+            overwrite=True,
+        )
+        assert set(meta_dict.keys()) == {1, 3, 5}
+
     def test_all_three_horizons_registered(self, registered_registry):
-        """Verifies that models for horizons h1, h3, and h5 are registered."""
-        registry, meta_dict, _ = registered_registry
+        """Verifies that models for horizons h1, h3, and h5 are registered cleanly."""
+        registry, meta_dict, _, _ = registered_registry
 
         assert set(meta_dict.keys()) == {1, 3, 5}
 
@@ -499,70 +579,44 @@ class TestAuthenticDatasetThreeHorizonRegistration:
             assert meta.registry_schema_version == "1.0"
             assert registry.verify_artifact_integrity(model_id) is True
 
-    def test_horizon_1_hyperparameters_and_provenance(self, registered_registry):
-        """Verifies horizon h=1 selected parameters, metrics, and exact target threshold (0.50%)."""
-        _, meta_dict, _ = registered_registry
-        meta1 = meta_dict[1]
+    def test_horizon_hyperparameters_and_purge_accounting(self, registered_registry):
+        """Verifies selected parameters, purge windows, and non-zero train/val split sizes across h1/h3/h5."""
+        _, meta_dict, _, _ = registered_registry
+        expected = {
+            1: (0.001, None, 0.50),
+            3: (0.001, "balanced", 1.00),
+            5: (0.01, "balanced", 1.50),
+        }
+        for h, (exp_c, exp_cw, exp_thresh) in expected.items():
+            meta = meta_dict[h]
+            assert meta.hyperparameters["C"] == exp_c
+            assert meta.hyperparameters["class_weight"] == exp_cw
+            assert meta.target_threshold_pct == exp_thresh
+            assert meta.purge_window_sessions == h
+            assert meta.training_samples > 0
+            assert meta.validation_samples > 0
+            assert 0.0 <= meta.validation_metrics.balanced_accuracy <= 1.0
+            assert np.isfinite(meta.validation_metrics.log_loss) and meta.validation_metrics.log_loss > 0.0
 
-        assert meta1.hyperparameters["C"] == 0.001
-        assert meta1.hyperparameters["class_weight"] is None
-        assert meta1.target_threshold_pct == 0.50
-        assert meta1.purge_window_sessions == 1
-        assert meta1.training_samples == 1895
-        assert meta1.validation_samples == 400
-        assert math.isclose(meta1.validation_metrics.balanced_accuracy, 0.3870, abs_tol=0.005)
-        assert math.isclose(meta1.validation_metrics.log_loss, 1.0882, abs_tol=0.005)
-
-    def test_horizon_3_hyperparameters_and_provenance(self, registered_registry):
-        """Verifies horizon h=3 selected parameters, metrics, and exact target threshold (1.00%)."""
-        _, meta_dict, _ = registered_registry
-        meta3 = meta_dict[3]
-
-        assert meta3.hyperparameters["C"] == 0.001
-        assert meta3.hyperparameters["class_weight"] == "balanced"
-        assert meta3.target_threshold_pct == 1.00
-        assert meta3.purge_window_sessions == 3
-        assert meta3.training_samples == 1885
-        assert meta3.validation_samples == 390
-        assert math.isclose(meta3.validation_metrics.balanced_accuracy, 0.3630, abs_tol=0.005)
-        assert math.isclose(meta3.validation_metrics.log_loss, 1.0952, abs_tol=0.005)
-
-    def test_horizon_5_hyperparameters_and_provenance(self, registered_registry):
-        """Verifies horizon h=5 selected parameters, metrics, and exact target threshold (1.50%)."""
-        _, meta_dict, _ = registered_registry
-        meta5 = meta_dict[5]
-
-        assert meta5.hyperparameters["C"] == 0.01
-        assert meta5.hyperparameters["class_weight"] == "balanced"
-        assert meta5.target_threshold_pct == 1.50
-        assert meta5.purge_window_sessions == 5
-        assert meta5.training_samples == 1875
-        assert meta5.validation_samples == 380
-        assert math.isclose(meta5.validation_metrics.balanced_accuracy, 0.3587, abs_tol=0.005)
-        assert math.isclose(meta5.validation_metrics.log_loss, 1.1464, abs_tol=0.005)
+        # Longer horizons purge more boundary sessions, reducing retained samples strictly monotonically
+        assert meta_dict[1].training_samples > meta_dict[3].training_samples > meta_dict[5].training_samples
+        assert meta_dict[1].validation_samples > meta_dict[3].validation_samples > meta_dict[5].validation_samples
 
     def test_list_models_filtering(self, registered_registry):
         """Verifies listing all models and filtering by horizon."""
-        registry, _, _ = registered_registry
+        registry, _, _, _ = registered_registry
 
         all_models = registry.list_models()
         assert len(all_models) == 3
 
-        h1_models = registry.list_models(horizon=1)
-        assert len(h1_models) == 1
-        assert h1_models[0].model_id == "logistic_regression_h1_v1.0.0"
-
-        h3_models = registry.list_models(horizon=3)
-        assert len(h3_models) == 1
-        assert h3_models[0].model_id == "logistic_regression_h3_v1.0.0"
-
-        h5_models = registry.list_models(horizon=5)
-        assert len(h5_models) == 1
-        assert h5_models[0].model_id == "logistic_regression_h5_v1.0.0"
+        for h in [1, 3, 5]:
+            filtered = registry.list_models(horizon=h)
+            assert len(filtered) == 1
+            assert filtered[0].model_id == f"logistic_regression_h{h}_v1.0.0"
 
     def test_loaded_models_produce_valid_3class_probability_distributions(self, registered_registry):
         """Verifies that loaded models produce normalized 3-class probabilities [DOWN, NEUTRAL, UP]."""
-        registry, _, _ = registered_registry
+        registry, _, _, _ = registered_registry
 
         for h in [1, 3, 5]:
             loaded = registry.load_model(f"logistic_regression_h{h}_v1.0.0")
@@ -578,15 +632,14 @@ class TestAuthenticDatasetThreeHorizonRegistration:
 
             assert set(preds).issubset({-1, 0, 1})
 
-    def test_provenance_contains_valid_canonical_dataset_sha256(self, registered_registry):
-        """Verifies that all registered models record the exact SHA-256 of the canonical dataset."""
-        _, meta_dict, _ = registered_registry
-        expected_ds_sha256 = "d75a0e0f4e94c0991bbca71e911333b1944e7f064d8f4dd712cffa1688b97170"
+    def test_provenance_contains_valid_synthetic_dataset_sha256(self, registered_registry):
+        """Verifies that registered models record the exact SHA-256 of the injected synthetic dataset."""
+        _, meta_dict, _, expected_ds_sha256 = registered_registry
 
         for h in [1, 3, 5]:
             meta = meta_dict[h]
             assert meta.provenance.dataset_sha256 == expected_ds_sha256
-            assert meta.provenance.dataset_identifier == "canonical_5stocks_v1"
+            assert meta.provenance.dataset_identifier == SYNTHETIC_DATASET_IDENTIFIER
             assert meta.provenance.git_commit != ""
             assert meta.provenance.python_version != ""
             assert "scikit-learn" in meta.provenance.library_versions
