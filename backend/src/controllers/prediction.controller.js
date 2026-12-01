@@ -275,7 +275,9 @@ export async function getActiveModelChampions(req, res, next) {
       });
     }
 
-    const mlResponse = await mlClientService.getActiveModels();
+    const mlResponse = await mlClientService.getActiveModels({
+      correlationId: req.correlationId,
+    });
 
     const ttl = CACHE_TTL.STOCK_PREDICTIONS || CACHE_TTL.DEFAULT || 300;
     await cacheService.set(cacheKey, mlResponse, ttl);

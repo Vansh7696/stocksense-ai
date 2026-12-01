@@ -113,7 +113,9 @@ export async function getStockIndicators(req, res, next) {
     }
 
     // 4. Compute indicators via Python FastAPI ML microservice
-    const mlResponse = await mlClientService.computeIndicators(stock.symbol, candles);
+    const mlResponse = await mlClientService.computeIndicators(stock.symbol, candles, {}, {
+      correlationId: req.correlationId,
+    });
 
     const payload = {
       hasData: true,
@@ -210,7 +212,9 @@ export async function getStockFeatures(req, res, next) {
     }
 
     // 3. Extract features via ML microservice
-    const mlResponse = await mlClientService.engineerFeatures(stock.symbol, candles, shouldDropNa);
+    const mlResponse = await mlClientService.engineerFeatures(stock.symbol, candles, shouldDropNa, {}, {
+      correlationId: req.correlationId,
+    });
 
     return res.status(200).json({
       success: true,

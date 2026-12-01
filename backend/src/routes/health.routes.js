@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { isRedisReady } from '../config/redis.js';
 import prisma from '../config/prisma.js';
 import { config } from '../config/index.js';
-import axios from 'axios';
+import mlClientService from '../services/mlClient.service.js';
 
 const router = Router();
 
@@ -19,6 +19,7 @@ router.get('/health', async (req, res) => {
   const issues = [];
   let dbStatus = 'DISCONNECTED';
   let mlStatus = 'DISCONNECTED';
+  let mlReadiness = null;
 
   // 1. Probe PostgreSQL Database
   try {
@@ -39,19 +40,26 @@ router.get('/health', async (req, res) => {
     issues.push(`Redis cache unreachable at ${config.redis.host}:${config.redis.port} (operating with in-memory fallback)`);
   }
 
-  // 3. Probe ML Microservice
-  try {
-    const mlHealthUrl = `${config.mlService.url}/api/health`;
-    const mlResponse = await axios.get(mlHealthUrl, {
-      timeout: 600,
-      headers: { Connection: 'close' },
-    });
-    if (mlResponse.status === 200 && mlResponse.data?.status === 'UP') {
-      mlStatus = 'CONNECTED';
+  // 3. Probe ML Microservice (forwarding correlation ID, checking readiness telemetry)
+  const mlProbe = await mlClientService.checkHealth({
+    correlationId: req.correlationId,
+  });
+  if (mlProbe.reachable) {
+    mlStatus = 'CONNECTED';
+    mlReadiness = {
+      ready: mlProbe.ready,
+      modelsLoaded: Boolean(mlProbe.data?.models_loaded),
+      loadedModelsCount: mlProbe.data?.loaded_models_count ?? 0,
+      activeHorizons: mlProbe.data?.active_horizons || [],
+      version: mlProbe.data?.version || null,
+      uptimeSeconds: mlProbe.data?.uptime_seconds ?? null,
+    };
+    if (!mlProbe.ready) {
+      issues.push(`FastAPI ML service reachable at ${config.mlService.url}, but active inference models are not loaded`);
     }
-  } catch (err) {
+  } else {
     mlStatus = 'DISCONNECTED';
-    issues.push(`FastAPI ML service unreachable at ${config.mlService.url} (${err.message})`);
+    issues.push(`FastAPI ML service unreachable at ${config.mlService.url} (${mlProbe.error || 'unknown error'})`);
   }
 
   // Determine overall health state
@@ -82,10 +90,11 @@ router.get('/health', async (req, res) => {
       dependencies: {
         database: dbStatus,
         redis: redisStatus,
-        mlService: mlStatus
+        mlService: mlStatus,
       },
-      issues: issues.length > 0 ? issues : undefined
-    }
+      ...(mlReadiness ? { mlReadiness } : {}),
+      issues: issues.length > 0 ? issues : undefined,
+    },
   });
 });
 

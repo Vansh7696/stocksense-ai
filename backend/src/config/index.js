@@ -280,7 +280,9 @@ export const config = {
     port: parseInt(process.env.REDIS_PORT || '6379', 10)
   },
   mlService: {
-    url: process.env.ML_SERVICE_URL || 'http://localhost:8000'
+    url: (process.env.ML_SERVICE_URL || 'http://localhost:8000').replace(/\/+$/, ''),
+    timeoutMs: Math.max(100, parseInt(process.env.ML_SERVICE_TIMEOUT_MS || '5000', 10) || 5000),
+    healthTimeoutMs: Math.max(100, parseInt(process.env.ML_SERVICE_HEALTH_TIMEOUT_MS || '1500', 10) || 1500),
   },
   upstox: {
     apiKey: process.env.UPSTOX_API_KEY || (process.env.NODE_ENV === 'test' ? 'test_upstox_api_key' : ''),

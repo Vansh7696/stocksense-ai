@@ -1,7 +1,8 @@
-import { describe, it } from 'node:test';
+import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { MLServiceClient } from '../src/services/mlClient.service.js';
 import { AppError } from '../src/middleware/errorHandler.js';
+import metricsRegistry from '../src/services/metrics.service.js';
 
 describe('Phase 5C.5 — MLServiceClient Directional Inference Suite', () => {
   const dummyCandles = Array.from({ length: 200 }, (_, i) => ({
@@ -197,5 +198,124 @@ describe('Phase 5C.5 — MLServiceClient Directional Inference Suite', () => {
         return true;
       }
     );
+  });
+
+  it('normalizes trailing slashes in baseUrl and handles checkHealth safely', async () => {
+    const requestedUrls = [];
+    const seenHeaders = [];
+    const mockHttpClient = {
+      get: async (url, cfg) => {
+        requestedUrls.push(url);
+        seenHeaders.push(cfg.headers);
+        return {
+          status: 200,
+          data: {
+            status: 'UP',
+            ready: true,
+            models_loaded: true,
+            loaded_models_count: 3,
+            active_horizons: [1, 3, 5],
+          },
+        };
+      },
+    };
+
+    const client = new MLServiceClient({
+      baseUrl: 'http://ml-service:8000///',
+      httpClient: mockHttpClient,
+    });
+    assert.equal(client.baseUrl, 'http://ml-service:8000');
+
+    const health = await client.checkHealth({ correlationId: 'cid-health-check' });
+    assert.equal(requestedUrls[0], 'http://ml-service:8000/api/health');
+    assert.equal(seenHeaders[0]['X-Correlation-ID'], 'cid-health-check');
+    assert.equal(seenHeaders[0].Connection, 'close');
+    assert.equal(health.reachable, true);
+    assert.equal(health.ready, true);
+
+    const failingClient = new MLServiceClient({
+      httpClient: {
+        get: async () => {
+          const err = new Error('connect ECONNREFUSED');
+          err.code = 'ECONNREFUSED';
+          throw err;
+        },
+      },
+    });
+    const down = await failingClient.checkHealth();
+    assert.equal(down.reachable, false);
+    assert.equal(down.ready, false);
+    assert.ok(down.error.includes('unavailable'));
+  });
+
+  it('maps timeout errors to HTTP 504 ML_SERVICE_TIMEOUT across all RPC methods', async () => {
+    const timeoutErr = () => {
+      const err = new Error('timeout of 5000ms exceeded');
+      err.code = 'ECONNABORTED';
+      return err;
+    };
+    const mockHttpClient = {
+      post: async () => { throw timeoutErr(); },
+      get: async () => { throw timeoutErr(); },
+    };
+    const client = new MLServiceClient({ httpClient: mockHttpClient, timeout: 1200 });
+
+    const invocations = [
+      () => client.computeIndicators('RELIANCE', dummyCandles),
+      () => client.engineerFeatures('RELIANCE', dummyCandles),
+      () => client.predict('RELIANCE', { horizon: 1, features: dummyFeatures }),
+      () => client.predictMultiHorizon('RELIANCE', { features: dummyFeatures }),
+      () => client.getActiveModels(),
+      () => client.getSentimentSummary('RELIANCE'),
+      () => client.fusePredictionWithSentiment({ symbol: 'RELIANCE' }),
+      () => client.analyzeTechnicalPatterns(dummyCandles, 'RELIANCE'),
+    ];
+
+    for (const invoke of invocations) {
+      await assert.rejects(invoke, (err) => {
+        assert.ok(err instanceof AppError);
+        assert.equal(err.code, 'ML_SERVICE_TIMEOUT');
+        assert.equal(err.statusCode, 504);
+        return true;
+      });
+    }
+  });
+
+  it('propagates X-Correlation-ID and records ML RPC call metrics across all methods', async () => {
+    metricsRegistry.reset();
+    const recordedHeaders = [];
+    const mockHttpClient = {
+      post: async (url, payload, cfg) => {
+        recordedHeaders.push({ url, cid: cfg.headers['X-Correlation-ID'] });
+        return { data: { ok: true } };
+      },
+      get: async (url, cfg) => {
+        recordedHeaders.push({ url, cid: cfg.headers['X-Correlation-ID'] });
+        return { data: { ok: true } };
+      },
+    };
+    const client = new MLServiceClient({ httpClient: mockHttpClient });
+    const cid = 'trace-rpc-all-999';
+
+    await client.computeIndicators('RELIANCE', dummyCandles, {}, { correlationId: cid });
+    await client.engineerFeatures('RELIANCE', dummyCandles, false, {}, { correlationId: cid });
+    await client.predict('RELIANCE', { horizon: 1, features: dummyFeatures, correlationId: cid });
+    await client.predictMultiHorizon('RELIANCE', { features: dummyFeatures, correlationId: cid });
+    await client.getActiveModels({ correlationId: cid });
+    await client.getSentimentSummary('RELIANCE', { correlationId: cid });
+    await client.fusePredictionWithSentiment({ symbol: 'RELIANCE' }, { correlationId: cid });
+    await client.analyzeTechnicalPatterns(dummyCandles, 'RELIANCE', { correlationId: cid });
+
+    assert.equal(recordedHeaders.length, 8);
+    for (const item of recordedHeaders) {
+      assert.equal(item.cid, cid, `Missing correlation ID on ${item.url}`);
+    }
+
+    const snap = metricsRegistry.toJsonSnapshot();
+    assert.equal(snap.mlServiceCallsTotal.length, 8);
+    assert.ok(snap.latencies.mlServiceCallDuration.count >= 8);
+    const prom = metricsRegistry.toPrometheusFormat();
+    assert.match(prom, /ml_service_calls_total\{endpoint="\/api\/features\/engineer",status="success"\} 1/);
+    assert.match(prom, /ml_service_calls_total\{endpoint="\/api\/sentiment\/summary\/:symbol",status="success"\} 1/);
   });
 });

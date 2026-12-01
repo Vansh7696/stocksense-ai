@@ -11,7 +11,6 @@ from typing import Dict, List, Any, Optional, Tuple
 import math
 import numpy as np
 import pandas as pd
-import xgboost as xgb
 
 from app.schemas.inference import DirectionalClass, FeatureAttribution, CLASS_LABEL_TO_INT
 from app.services.splitting import APPROVED_FEATURE_ALLOWLIST
@@ -233,6 +232,7 @@ class PredictionExplainer:
         # Strategy 1: Native XGBoost Tree SHAP
         if hasattr(estimator, "get_booster"):
             try:
+                import xgboost as xgb
                 booster = estimator.get_booster()
                 dm = xgb.DMatrix(X_df.values, feature_names=feature_names)
                 raw_contribs = booster.predict(dm, pred_contribs=True)

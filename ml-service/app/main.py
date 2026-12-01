@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 
 from app.config import settings
-from app.core.logging import setup_logging
+from app.core.logging import setup_logging, logger
 from app.middleware.correlation import CorrelationIdMiddleware
 from app.api.health import router as health_router
 from app.api.indicators import router as indicators_router
@@ -28,20 +28,22 @@ setup_logging(is_production=(settings.env == "production"))
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup lifecycle hook
-    print(f"[ML Service] Initializing {settings.app_name} (v{settings.version})")
-    print(f"[ML Service] Connected to environment: {settings.env}")
+    logger.info(f"[ML Service] Initializing {settings.app_name} (v{settings.version}) in '{settings.env}' mode")
+    app.state.models_load_error = None
     try:
         from app.services.inference import InferenceService
         inference_service = InferenceService()
         inference_service.load_active_models()
         app.state.inference_service = inference_service
-        print("[ML Service] Active inference model champions loaded into memory.")
+        loaded_count = len(getattr(inference_service, "_active_models", {}))
+        logger.info(f"[ML Service] Active inference model champions loaded into memory ({loaded_count} models).")
     except Exception as e:
-        print(f"[ML Service] Warning: Failed to pre-load active inference models: {e}")
         app.state.inference_service = None
+        app.state.models_load_error = f"{type(e).__name__}: {e}"
+        logger.warning(f"[ML Service] Failed to pre-load active inference models: {app.state.models_load_error}")
     yield
     # Teardown lifecycle hook
-    print("[ML Service] Shutting down AI/ML compute engine")
+    logger.info("[ML Service] Shutting down AI/ML compute engine")
 
 
 app = FastAPI(

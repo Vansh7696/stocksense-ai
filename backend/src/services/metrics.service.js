@@ -8,6 +8,7 @@ class MetricsRegistry {
     this.httpRequests = new Map(); // key: `${method}|${route}|${status}` -> count
     this.predictionRequests = new Map(); // key: `${horizon}|${status}` -> count
     this.cacheOperations = new Map(); // key: `${op}|${result}` -> count
+    this.mlServiceCalls = new Map(); // key: `${endpoint}|${status}` -> count
     this.latencies = []; // Array of { metric, durationSeconds, labels, timestamp } (capped FIFO)
     this.maxLatencySamples = 1000;
   }
@@ -50,6 +51,10 @@ class MetricsRegistry {
    * Records a downstream ML microservice call.
    */
   recordMlCall(endpoint, status, durationSeconds) {
+    const key = `${endpoint}|${status}`;
+    const current = this.mlServiceCalls.get(key) || 0;
+    this.mlServiceCalls.set(key, current + 1);
+
     this.recordLatency('ml_service_call_duration_seconds', durationSeconds, {
       endpoint,
       status,
@@ -145,6 +150,13 @@ class MetricsRegistry {
       lines.push(`cache_operations_total{operation="${op}",result="${result}"} ${count}`);
     }
 
+    lines.push('# HELP ml_service_calls_total Total downstream ML microservice RPC calls by endpoint and status.');
+    lines.push('# TYPE ml_service_calls_total counter');
+    for (const [key, count] of this.mlServiceCalls.entries()) {
+      const [endpoint, status] = key.split('|');
+      lines.push(`ml_service_calls_total{endpoint="${endpoint}",status="${status}"} ${count}`);
+    }
+
     // Summary percentiles for prediction duration
     const predLat = this.getPercentiles('prediction_duration_seconds');
     lines.push('# HELP prediction_duration_seconds Summary of prediction request latencies.');
@@ -177,6 +189,10 @@ class MetricsRegistry {
         const [operation, result] = k.split('|');
         return { operation, result, count: v };
       }),
+      mlServiceCallsTotal: Array.from(this.mlServiceCalls.entries()).map(([k, v]) => {
+        const [endpoint, status] = k.split('|');
+        return { endpoint, status, count: v };
+      }),
       latencies: {
         predictionDuration: this.getPercentiles('prediction_duration_seconds'),
         httpRequestDuration: this.getPercentiles('http_request_duration_seconds'),
@@ -189,6 +205,7 @@ class MetricsRegistry {
     this.httpRequests.clear();
     this.predictionRequests.clear();
     this.cacheOperations.clear();
+    this.mlServiceCalls.clear();
     this.latencies = [];
   }
 }

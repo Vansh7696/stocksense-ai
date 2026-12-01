@@ -218,7 +218,7 @@ npm run ingest:historical -- --all --dry-run --mock
   - [x] Milestone 1: Project Initialization & Monorepo Setup (Verified)
   - [x] Milestone 2: Relational Database Schema & Prisma Migrations (Verified: PostgreSQL 16 & Redis 7 live)
   - [x] Milestone 3: Real Market Data Integration (Upstox API V3 Provider) (Verified: Steps 1–7 Complete)
-  - [ ] Milestone 4: Python FastAPI Service & Health Verification
+  - [x] Milestone 4: Python FastAPI Service & Health Verification (Verified)
   - [ ] Milestone 5: Market Intelligence & Technical Indicator Pipeline
   - [ ] Milestone 6: High-Fidelity Fintech Market Dashboard
 - [ ] **Phase 2: Technical & Fundamental Intelligence Engine**
