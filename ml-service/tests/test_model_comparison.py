@@ -9,6 +9,7 @@ import os
 import sys
 import copy
 import json
+import shutil
 import pytest
 from unittest.mock import patch
 
@@ -23,6 +24,7 @@ from app.schemas.comparison import (
     ProductionReadinessStatus,
 )
 from app.services.comparison import (
+    compute_file_sha256,
     evaluate_eligibility_gates,
     ModelComparisonService,
     ComparisonArtifactIntegrityError,
@@ -202,7 +204,10 @@ def test_all_nine_actual_candidate_classifications():
     all 9 registered models against the approved audit decisions.
     """
     svc = ModelComparisonService()
-    report = svc.generate_full_comparison_report(report_id="test_classification_audit")
+    report = svc.generate_full_comparison_report(
+        report_id="test_classification_audit",
+        verify_artifact_hash=False,
+    )
 
     expected_results = {
         (1, "logistic_regression"): {
@@ -286,7 +291,7 @@ def test_all_nine_actual_candidate_classifications():
 def test_preferred_candidate_selection_per_horizon():
     """Checks that the selected preferred candidate for each horizon matches the audit."""
     svc = ModelComparisonService()
-    report = svc.generate_full_comparison_report()
+    report = svc.generate_full_comparison_report(verify_artifact_hash=False)
 
     # h1 preferred is XGBoost #147
     h1_summary = report.horizons[1]
@@ -314,7 +319,7 @@ def test_class_ordering_and_distribution_reconciliation():
     and actual/predicted distributions match confusion matrix row/column sums.
     """
     svc = ModelComparisonService()
-    report = svc.generate_full_comparison_report()
+    report = svc.generate_full_comparison_report(verify_artifact_hash=False)
 
     for h, summary in report.horizons.items():
         for c in summary.candidates:
@@ -438,7 +443,7 @@ def test_no_model_binary_unpickling_or_loading():
     svc = ModelComparisonService()
 
     with patch("joblib.load") as mock_joblib_load, patch("pickle.load") as mock_pickle_load:
-        report = svc.generate_full_comparison_report()
+        report = svc.generate_full_comparison_report(verify_artifact_hash=False)
         assert mock_joblib_load.call_count == 0, "joblib.load was called during comparison!"
         assert mock_pickle_load.call_count == 0, "pickle.load was called during comparison!"
         assert len(report.horizons) == 3
@@ -449,8 +454,14 @@ def test_deterministic_report_generation():
     Verifies that running comparison twice yields identical metrics and decisions.
     """
     svc = ModelComparisonService()
-    rep1 = svc.generate_full_comparison_report(report_id="rep_det_1")
-    rep2 = svc.generate_full_comparison_report(report_id="rep_det_2")
+    rep1 = svc.generate_full_comparison_report(
+        report_id="rep_det_1",
+        verify_artifact_hash=False,
+    )
+    rep2 = svc.generate_full_comparison_report(
+        report_id="rep_det_2",
+        verify_artifact_hash=False,
+    )
 
     for h in [1, 3, 5]:
         assert rep1.horizons[h].preferred_candidate_id == rep2.horizons[h].preferred_candidate_id
@@ -460,3 +471,144 @@ def test_deterministic_report_generation():
             assert c1.selection_decision == c2.selection_decision
             assert c1.metrics.macro_f1 == c2.metrics.macro_f1
             assert c1.catastrophic_error_count == c2.catastrophic_error_count
+
+
+# =============================================================================
+# 7. Approved Artifact Integrity & Champion-to-Tuning Parity Verification
+# =============================================================================
+
+APPROVED_MATERIALIZED_MODELS = [
+    (1, "logistic_regression", "logistic_regression_h1_v1.0.0"),
+    (3, "logistic_regression", "logistic_regression_h3_v1.0.0"),
+    (5, "logistic_regression", "logistic_regression_h5_v1.0.0"),
+    (1, "xgboost", "xgboost_h1_v1.0.0"),
+    (3, "xgboost", "xgboost_h3_v1.0.0"),
+    (5, "random_forest", "random_forest_h5_v1.0.0"),
+]
+
+
+def test_approved_materialized_artifacts_sha256_and_size():
+    """
+    Verifies raw SHA-256 checksums and exact byte counts for all six approved,
+    materialized model artifacts in models/registry/ against their metadata.json
+    sidecars without unpickling.
+    """
+    svc = ModelComparisonService()
+
+    with patch("joblib.load") as mock_joblib_load, patch("pickle.load") as mock_pickle_load:
+        for horizon, family, model_id in APPROVED_MATERIALIZED_MODELS:
+            model_dir = os.path.join(svc.registry_base_dir, model_id)
+            meta_path = os.path.join(model_dir, "metadata.json")
+            assert os.path.isfile(meta_path), f"Missing metadata sidecar: {meta_path}"
+
+            with open(meta_path, "r", encoding="utf-8") as f:
+                meta = json.load(f)
+
+            assert meta["model_id"] == model_id
+            assert meta["horizon"] == horizon
+            assert meta["feature_names"] == list(APPROVED_FEATURE_ALLOWLIST)
+
+            art_path = os.path.join(model_dir, meta.get("artifact_filename", "model.joblib"))
+            assert os.path.isfile(art_path), f"Missing materialized binary: {art_path}"
+            assert os.path.getsize(art_path) == meta["artifact_size_bytes"]
+            assert compute_file_sha256(art_path) == meta["artifact_sha256"]
+
+            if family == "logistic_regression":
+                loaded_meta = svc.load_candidate_metadata(
+                    horizon=horizon,
+                    model_family=family,
+                    verify_artifact_hash=True,
+                )
+                assert loaded_meta["artifact_sha256"] == meta["artifact_sha256"]
+
+        assert mock_joblib_load.call_count == 0
+        assert mock_pickle_load.call_count == 0
+
+
+def test_champion_artifacts_match_tuning_metadata_parity():
+    """
+    Verifies that the three approved champion artifacts materialized in
+    models/registry/ exactly match their corresponding Phase 5C.4.3 tuning
+    sidecar metadata (SHA-256, byte size, horizon, and feature allowlist).
+    """
+    svc = ModelComparisonService()
+    champions = [
+        (1, "xgboost", "xgboost_h1_v1.0.0"),
+        (3, "xgboost", "xgboost_h3_v1.0.0"),
+        (5, "random_forest", "random_forest_h5_v1.0.0"),
+    ]
+
+    with patch("joblib.load") as mock_joblib_load, patch("pickle.load") as mock_pickle_load:
+        for horizon, family, model_id in champions:
+            tuning_meta = svc.load_candidate_metadata(
+                horizon=horizon,
+                model_family=family,
+                verify_artifact_hash=False,
+            )
+            reg_dir = os.path.join(svc.registry_base_dir, model_id)
+            reg_meta_path = os.path.join(reg_dir, "metadata.json")
+            with open(reg_meta_path, "r", encoding="utf-8") as f:
+                reg_meta = json.load(f)
+
+            art_path = os.path.join(reg_dir, reg_meta.get("artifact_filename", "model.joblib"))
+            assert os.path.isfile(art_path), f"Missing champion binary: {art_path}"
+
+            assert tuning_meta["model_id"] == reg_meta["model_id"] == model_id
+            assert tuning_meta["horizon"] == reg_meta["horizon"] == horizon
+            assert tuning_meta["feature_names"] == reg_meta["feature_names"]
+            assert tuning_meta["artifact_size_bytes"] == reg_meta["artifact_size_bytes"]
+            assert tuning_meta["artifact_sha256"] == reg_meta["artifact_sha256"]
+            assert os.path.getsize(art_path) == tuning_meta["artifact_size_bytes"]
+            assert compute_file_sha256(art_path) == tuning_meta["artifact_sha256"]
+
+        assert mock_joblib_load.call_count == 0
+        assert mock_pickle_load.call_count == 0
+
+
+def test_ci_layout_sidecar_comparison_and_fail_closed_hash_enforcement(tmp_path):
+    """
+    Simulates the exact CI artifact layout (six materialized binaries in registry/,
+    metadata-only sidecars in tuning/registry/):
+    - Sidecar-driven comparison (verify_artifact_hash=False) succeeds for all 9 candidates.
+    - Strict binary verification (verify_artifact_hash=True) still fails closed on missing binary.
+    """
+    real_svc = ModelComparisonService()
+    ci_registry = tmp_path / "registry"
+    ci_tuning = tmp_path / "tuning"
+    ci_tuning_reg = ci_tuning / "registry"
+    ci_tuning_reg.mkdir(parents=True)
+
+    for _, _, model_id in APPROVED_MATERIALIZED_MODELS:
+        shutil.copytree(
+            os.path.join(real_svc.registry_base_dir, model_id),
+            ci_registry / model_id,
+        )
+
+    real_tuning_reg = os.path.join(real_svc.tuning_base_dir, "registry")
+    for candidate_dir in os.listdir(real_tuning_reg):
+        src_meta = os.path.join(real_tuning_reg, candidate_dir, "metadata.json")
+        if os.path.isfile(src_meta):
+            dst_dir = ci_tuning_reg / candidate_dir
+            dst_dir.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src_meta, dst_dir / "metadata.json")
+
+    ci_svc = ModelComparisonService(
+        registry_base_dir=str(ci_registry),
+        tuning_base_dir=str(ci_tuning),
+    )
+
+    with patch("joblib.load") as mock_joblib_load, patch("pickle.load") as mock_pickle_load:
+        report = ci_svc.generate_full_comparison_report(
+            report_id="ci_layout_test",
+            verify_artifact_hash=False,
+        )
+        assert len(report.horizons) == 3
+        assert sum(len(report.horizons[h].candidates) for h in (1, 3, 5)) == 9
+        assert mock_joblib_load.call_count == 0
+        assert mock_pickle_load.call_count == 0
+
+    with pytest.raises(FileNotFoundError, match="Model artifact binary not found"):
+        ci_svc.generate_full_comparison_report(
+            report_id="ci_layout_strict_fail",
+            verify_artifact_hash=True,
+        )
