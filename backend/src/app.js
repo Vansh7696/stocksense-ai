@@ -15,6 +15,9 @@ import stockRoutes from './routes/stock.routes.js';
 import marketRoutes from './routes/market.routes.js';
 import watchlistRoutes from './routes/watchlist.routes.js';
 import alertRoutes from './routes/alert.routes.js';
+import recommendationRoutes from './routes/recommendation.routes.js';
+import backtestRoutes from './routes/backtest.routes.js';
+import newsRoutes from './routes/news.routes.js';
 import { errorHandler, AppError } from './middleware/errorHandler.js';
 import { getWhitelistedOrigins } from './middleware/csrf.js';
 import { bigIntJsonReplacer } from './utils/json.js';
@@ -86,6 +89,15 @@ app.use('/api/watchlists', watchlistRoutes);
 
 // User stock alerts endpoints (protected by requireAuth)
 app.use('/api/alerts', alertRoutes);
+
+// Unified explainable recommendations endpoints (protected by requireAuth)
+app.use('/api/recommendations', recommendationRoutes);
+
+// Causal strategy backtesting endpoints (protected by requireAuth)
+app.use('/api/backtesting', backtestRoutes);
+
+// Financial news feed & ingestion endpoints
+app.use('/api/news', newsRoutes);
 
 // Root route
 app.get('/', (req, res) => {

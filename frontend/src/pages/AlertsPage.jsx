@@ -21,6 +21,9 @@ import {
   updateAlertApi,
   deleteAlertApi,
   searchStocks,
+  getAlertNotificationsApi,
+  markNotificationReadApi,
+  markAllNotificationsReadApi,
 } from '../services/api';
 import Badge from '../components/ui/Badge';
 import Button from '../components/ui/Button';
@@ -30,10 +33,24 @@ const ALERT_TYPES = [
   { value: 'PRICE_BELOW', label: 'Price Drops Below (₹)', icon: TrendingDown },
   { value: 'PCT_CHANGE_UP', label: 'Day Gain Exceeds (%)', icon: Percent },
   { value: 'PCT_CHANGE_DOWN', label: 'Day Drop Exceeds (%)', icon: Percent },
+  { value: 'RSI_ABOVE', label: 'RSI (14) Rises Above', icon: TrendingUp },
+  { value: 'RSI_BELOW', label: 'RSI (14) Drops Below', icon: TrendingDown },
+  { value: 'MACD_BULLISH_CROSS', label: 'MACD Bullish Crossover', icon: TrendingUp },
+  { value: 'MACD_BEARISH_CROSS', label: 'MACD Bearish Crossover', icon: TrendingDown },
+  { value: 'VOLUME_SPIKE', label: 'Volume Spike Multiplier (x Avg)', icon: TrendingUp },
+  { value: 'RECOMMENDATION_CHANGE', label: 'AI Recommendation Action Change', icon: Bell },
 ];
+
+const EVENT_ONLY_ALERT_TYPES = new Set([
+  'MACD_BULLISH_CROSS',
+  'MACD_BEARISH_CROSS',
+  'RECOMMENDATION_CHANGE',
+]);
 
 export default function AlertsPage() {
   const [alerts, setAlerts] = useState([]);
+  const [notifications, setNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [actionLoading, setActionLoading] = useState(false);
@@ -56,8 +73,17 @@ export default function AlertsPage() {
   const fetchAlerts = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await getAlertsApi();
-      setAlerts(res?.data?.alerts || []);
+      const [alertRes, notifRes] = await Promise.allSettled([
+        getAlertsApi(),
+        getAlertNotificationsApi({ limit: 30 }),
+      ]);
+      if (alertRes.status === 'fulfilled') {
+        setAlerts(alertRes.value?.data?.alerts || []);
+      }
+      if (notifRes.status === 'fulfilled') {
+        setNotifications(notifRes.value?.data?.notifications || []);
+        setUnreadCount(notifRes.value?.data?.unreadCount ?? 0);
+      }
       setError(null);
     } catch (err) {
       setError(err.message || 'Failed to retrieve stock alerts.');
@@ -81,7 +107,7 @@ export default function AlertsPage() {
       setIsSearching(true);
       try {
         const res = await searchStocks(symbolInput.trim(), 5);
-        setSearchResults(res?.data?.results || []);
+        setSearchResults(res?.data?.stocks || res?.data?.results || []);
       } catch {
         setSearchResults([]);
       } finally {
@@ -101,7 +127,8 @@ export default function AlertsPage() {
       return;
     }
 
-    const val = parseFloat(targetValue);
+    const rawTarget = EVENT_ONLY_ALERT_TYPES.has(alertType) && !targetValue ? '1' : targetValue;
+    const val = parseFloat(rawTarget);
     if (isNaN(val) || val <= 0) {
       setFormError('Target value must be a positive number.');
       return;
@@ -326,16 +353,26 @@ export default function AlertsPage() {
             {/* Target Value Input */}
             <div className="space-y-1.5">
               <label className="block text-xs font-mono text-slate-300">
-                Target Threshold Value ({alertType.includes('PCT') ? '%' : '₹'})
+                Target Threshold Value (
+                {alertType.includes('PCT')
+                  ? '%'
+                  : alertType.includes('RSI')
+                    ? 'RSI 1–99'
+                    : alertType === 'VOLUME_SPIKE'
+                      ? 'x Volume'
+                      : EVENT_ONLY_ALERT_TYPES.has(alertType)
+                        ? 'Trigger=1'
+                        : '₹'}
+                )
               </label>
               <input
                 type="number"
                 step="0.05"
                 min="0.01"
-                required
-                value={targetValue}
+                required={!EVENT_ONLY_ALERT_TYPES.has(alertType)}
+                value={EVENT_ONLY_ALERT_TYPES.has(alertType) && !targetValue ? '1' : targetValue}
                 onChange={(e) => setTargetValue(e.target.value)}
-                placeholder={alertType.includes('PCT') ? '5.0' : '3150.00'}
+                placeholder={alertType.includes('PCT') ? '5.0' : alertType.includes('RSI') ? '70' : '3150.00'}
                 className="w-full bg-fintech-surface border border-fintech-border rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 font-mono"
               />
             </div>
@@ -537,6 +574,77 @@ export default function AlertsPage() {
                 })}
               </tbody>
             </table>
+          </div>
+        )}
+      </div>
+
+      {/* Persistent Notification Inbox (Phase 2 Milestone 5) */}
+      <div className="rounded-xl bg-fintech-card border border-fintech-border p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-fintech-border/70 pb-3">
+          <div className="flex items-center gap-2">
+            <Bell className="w-4 h-4 text-blue-400" />
+            <h2 className="text-sm font-bold font-mono text-white">
+              NOTIFICATION CENTER INBOX
+            </h2>
+            <Badge variant={unreadCount > 0 ? 'bullish' : 'neutral'} size="xs" mono>
+              {unreadCount} UNREAD
+            </Badge>
+          </div>
+          {unreadCount > 0 && (
+            <Button
+              variant="outline"
+              size="xs"
+              onClick={async () => {
+                await markAllNotificationsReadApi();
+                await fetchAlerts();
+              }}
+            >
+              Mark All Read
+            </Button>
+          )}
+        </div>
+
+        {notifications.length === 0 ? (
+          <p className="text-xs font-mono text-slate-400">
+            No triggered alert notifications recorded yet.
+          </p>
+        ) : (
+          <div className="space-y-2">
+            {notifications.map((notif) => (
+              <div
+                key={notif.id}
+                className={`p-3 rounded-xl border flex flex-wrap items-center justify-between gap-3 ${
+                  notif.isRead
+                    ? 'bg-slate-900/40 border-fintech-border/50 text-slate-400'
+                    : 'bg-blue-500/5 border-blue-500/30 text-slate-100'
+                }`}
+              >
+                <div className="space-y-0.5 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-xs font-mono font-bold">{notif.title}</span>
+                    <Badge variant={notif.isRead ? 'neutral' : 'bullish'} size="xs" mono>
+                      {notif.alertType}
+                    </Badge>
+                  </div>
+                  <p className="text-xs">{notif.message}</p>
+                  <span className="text-[10px] font-mono text-slate-500">
+                    {new Date(notif.createdAt).toLocaleString('en-IN')}
+                  </span>
+                </div>
+                {!notif.isRead && (
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    onClick={async () => {
+                      await markNotificationReadApi(notif.id);
+                      await fetchAlerts();
+                    }}
+                  >
+                    Mark Read
+                  </Button>
+                )}
+              </div>
+            ))}
           </div>
         )}
       </div>

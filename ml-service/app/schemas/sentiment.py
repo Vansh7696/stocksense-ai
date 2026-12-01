@@ -70,6 +70,10 @@ class SentimentSummaryResponse(BaseModel):
     neutral_ratio: float = Field(..., ge=0.0, le=1.0)
     headlines: List[AnalyzedHeadline]
     analyzed_at_utc: str
+    status: str = Field("AVAILABLE", description="Availability status: AVAILABLE or UNAVAILABLE")
+    data_freshness: str = Field("LIVE", description="Data freshness state: LIVE or UNAVAILABLE")
+    is_synthetic: bool = Field(False, description="Whether synthetic or placeholder headlines were used")
+    message: Optional[str] = Field(None, description="Human-readable status or unavailability explanation")
 
 
 class MultiFactorFusionRequest(BaseModel):

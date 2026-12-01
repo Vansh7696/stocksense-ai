@@ -3,7 +3,8 @@ import upstoxOAuthController from '../controllers/upstoxOAuth.controller.js';
 import defaultRedisClient, { isRedisReady } from '../config/redis.js';
 import { config } from '../config/index.js';
 import { AppError } from '../middleware/errorHandler.js';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, requireRole } from '../middleware/auth.js';
+import { csrfProtection } from '../middleware/csrf.js';
 
 const router = Router();
 
@@ -162,17 +163,17 @@ export const oauthSecurityHeadersMiddleware = (req, res, next) => {
 
 router.use(oauthSecurityHeadersMiddleware);
 
-// 1. Authorization initiation (official endpoint and alias)
-router.get('/start', oauthRateLimiter, upstoxOAuthController.start);
-router.get('/login', oauthRateLimiter, upstoxOAuthController.start);
+// 1. Authorization initiation (ADMIN only: protects platform-wide Upstox integration)
+router.get('/start', requireAuth, requireRole('ADMIN'), oauthRateLimiter, upstoxOAuthController.start);
+router.get('/login', requireAuth, requireRole('ADMIN'), oauthRateLimiter, upstoxOAuthController.start);
 
-// 2. OAuth callback endpoint (receives code and state)
+// 2. OAuth callback endpoint (receives code and single-use Redis state from Upstox)
 router.get('/callback', upstoxOAuthController.callback);
 
 // 3. Token configuration & health status (safe metadata only)
 router.get('/status', upstoxOAuthController.status);
 
-// 4. Session disconnect & credential clear (Protected: Requires authenticated user/admin)
-router.post('/disconnect', requireAuth, upstoxOAuthController.disconnect);
+// 4. Session disconnect & credential clear (ADMIN + CSRF protected)
+router.post('/disconnect', requireAuth, requireRole('ADMIN'), csrfProtection, upstoxOAuthController.disconnect);
 
 export default router;

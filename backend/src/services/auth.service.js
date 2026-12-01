@@ -572,3 +572,101 @@ export async function validateSessionAuthoritative(sessionId) {
     updatedAt: session.updatedAt,
   };
 }
+
+/**
+ * Lists active (non-revoked, non-expired) sessions belonging to a user.
+ *
+ * @param {string} userId
+ * @param {string|null} [currentSessionId]
+ */
+export async function listUserSessions(userId, currentSessionId = null) {
+  if (!userId) {
+    throw new AppError('Authentication required.', 401, 'UNAUTHORIZED');
+  }
+
+  const now = new Date();
+  const sessions = await prisma.userSession.findMany({
+    where: {
+      userId,
+      revokedAt: null,
+      idleExpiresAt: { gt: now },
+      absoluteExpiresAt: { gt: now },
+    },
+    select: {
+      id: true,
+      userAgent: true,
+      ipAddress: true,
+      idleExpiresAt: true,
+      absoluteExpiresAt: true,
+      createdAt: true,
+      updatedAt: true,
+    },
+    orderBy: { createdAt: 'desc' },
+  });
+
+  return sessions.map((s) => ({
+    ...s,
+    isCurrent: Boolean(currentSessionId && s.id === currentSessionId),
+  }));
+}
+
+/**
+ * Revokes a specific session owned by `userId`, persisting revocation in PostgreSQL
+ * and writing the negative revocation marker into Redis.
+ *
+ * @param {string} userId
+ * @param {string} sessionId
+ */
+export async function revokeUserSessionById(userId, sessionId) {
+  if (!userId) {
+    throw new AppError('Authentication required.', 401, 'UNAUTHORIZED');
+  }
+  if (!sessionId || typeof sessionId !== 'string') {
+    throw new AppError('Valid session ID is required.', 400, 'INVALID_SESSION_ID');
+  }
+
+  const existing = await prisma.userSession.findUnique({
+    where: { id: sessionId },
+    select: { id: true, userId: true, revokedAt: true },
+  });
+
+  // Return 404 for both missing and foreign sessions to prevent session ID enumeration
+  if (!existing || existing.userId !== userId) {
+    throw new AppError('Session not found.', 404, 'SESSION_NOT_FOUND');
+  }
+
+  if (existing.revokedAt) {
+    return {
+      id: existing.id,
+      revoked: true,
+      alreadyRevoked: true,
+    };
+  }
+
+  const now = new Date();
+  await prisma.$transaction(async (tx) => {
+    await tx.userSession.update({
+      where: { id: sessionId },
+      data: {
+        revokedAt: now,
+        revocationReason: 'USER_REVOKED_FROM_SETTINGS',
+      },
+    });
+    await tx.userSessionToken.updateMany({
+      where: { sessionId, consumedAt: null },
+      data: { consumedAt: now },
+    });
+  });
+
+  try {
+    await redisClient.setex(`${REDIS_REVOKED_PREFIX}${sessionId}`, 900, '1');
+  } catch {
+    // PostgreSQL remains authoritative even if Redis is unavailable
+  }
+
+  return {
+    id: sessionId,
+    revoked: true,
+    alreadyRevoked: false,
+  };
+}

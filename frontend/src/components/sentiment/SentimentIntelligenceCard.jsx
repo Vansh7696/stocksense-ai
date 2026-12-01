@@ -47,15 +47,67 @@ export default function SentimentIntelligenceCard({
   }
 
   const {
-    symbol,
-    overallPolarity = 0,
+    symbol = '',
+    status = null,
+    hasData = null,
+    isSynthetic = false,
+    message = null,
+    overallPolarity: rawOverallPolarity = 0,
     overallLabel = 'NEUTRAL',
-    confidence = 0.5,
     sampleCount = 0,
-    ratios = { bullish: 0, bearish: 0, neutral: 1 },
+    ratios: rawRatios = null,
     headlines = [],
     fusion = null,
   } = sentimentData;
+
+  const isUnavailable =
+    status === 'UNAVAILABLE' || hasData === false || Number(sampleCount) === 0;
+
+  if (isUnavailable) {
+    return (
+      <Card
+        className={`p-5 bg-gradient-to-b from-fintech-surface via-fintech-card to-fintech-surface border border-fintech-border shadow-md ${className}`}
+      >
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-fintech-border/70 pb-3">
+            <div className="flex items-center gap-2">
+              <div className="p-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-400">
+                <Newspaper className="w-4 h-4" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold font-mono text-white tracking-tight">
+                  Market News Sentiment & Intelligence
+                </h3>
+                <p className="text-[11px] font-mono text-slate-400">
+                  {symbol ? `Verified news sentiment feed for ${symbol}` : 'Verified news sentiment feed'}
+                </p>
+              </div>
+            </div>
+            <Badge variant="neutral" size="sm" mono>
+              UNAVAILABLE
+            </Badge>
+          </div>
+          <div className="p-4 rounded-xl bg-slate-900/60 border border-fintech-border text-xs text-slate-300 space-y-1.5">
+            <p className="font-medium text-slate-200">
+              {message || 'No verified live or persisted financial news headlines available for this equity.'}
+            </p>
+            <p className="text-[11px] font-mono text-slate-400">
+              Multi-factor fusion is omitted whenever verified headlines or sufficient historical candles are unavailable.
+            </p>
+          </div>
+        </div>
+      </Card>
+    );
+  }
+
+  const overallPolarity = Number.isFinite(Number(rawOverallPolarity))
+    ? Number(rawOverallPolarity)
+    : 0;
+  const ratios = {
+    bullish: Number.isFinite(Number(rawRatios?.bullish)) ? Number(rawRatios.bullish) : 0,
+    bearish: Number.isFinite(Number(rawRatios?.bearish)) ? Number(rawRatios.bearish) : 0,
+    neutral: Number.isFinite(Number(rawRatios?.neutral)) ? Number(rawRatios.neutral) : 0,
+  };
 
   const sentimentMeta = getSentimentMeta(overallLabel);
   const alignmentMeta = fusion ? getAlignmentMeta(fusion.alignment) : null;

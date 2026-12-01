@@ -29,6 +29,7 @@ import { Card, Button, Badge, Skeleton, ErrorState, EmptyState } from '../compon
 import CandlestickChart from '../components/charts/CandlestickChart';
 import TechnicalIndicatorsCard from '../components/charts/TechnicalIndicatorsCard';
 import { StockPredictionDashboard } from '../components/predictions';
+import CompanyFundamentalsPanel from '../components/stocks/CompanyFundamentalsPanel';
 
 const INTERVAL_TABS = [
   { id: '1D', label: '1D', full: '1 Day', group: 'standard' },
@@ -712,6 +713,9 @@ export default function StockDetailPage() {
         stock={stock}
         selectedExchange={exchangeParam || stock.exchange?.code}
       />
+
+      {/* Company Fundamentals & Corporate Actions (Phase 2 Milestone 4) */}
+      <CompanyFundamentalsPanel stock={stock} />
 
       {/* Instrument Details & Institutional Identifiers */}
       <Card className="p-6 bg-fintech-surface/60 border-fintech-border/70">

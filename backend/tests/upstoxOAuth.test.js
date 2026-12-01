@@ -39,12 +39,52 @@ describe('Milestone 3 — Step 4: Upstox OAuth 2.0 Authentication & Token Lifecy
     },
   };
 
+  let adminUserJwt = '';
+  let standardUserJwt = '';
+
   before(async () => {
     config.upstox.apiKey = mockApiKey;
     config.upstox.apiSecret = mockApiSecret;
     config.upstox.redirectUri = mockRedirectUri;
     config.upstox.accessToken = '';
     await prisma.$queryRaw`SELECT 1`;
+
+    await prisma.user.upsert({
+      where: { id: 'admin_test_user_id' },
+      update: { role: 'ADMIN', isActive: true },
+      create: {
+        id: 'admin_test_user_id',
+        email: 'admin@stocksense.ai',
+        fullName: 'Upstox Admin Tester',
+        passwordHash: 'upstox-admin-hash',
+        role: 'ADMIN',
+        isActive: true,
+      },
+    });
+
+    await prisma.user.upsert({
+      where: { id: 'std_test_user_id' },
+      update: { role: 'USER', isActive: true },
+      create: {
+        id: 'std_test_user_id',
+        email: 'user@stocksense.ai',
+        fullName: 'Upstox Standard User',
+        passwordHash: 'upstox-user-hash',
+        role: 'USER',
+        isActive: true,
+      },
+    });
+
+    adminUserJwt = jwt.sign(
+      { userId: 'admin_test_user_id', role: 'ADMIN', email: 'admin@stocksense.ai' },
+      config.jwt.secret,
+      { expiresIn: '1h' }
+    );
+    standardUserJwt = jwt.sign(
+      { userId: 'std_test_user_id', role: 'USER', email: 'user@stocksense.ai' },
+      config.jwt.secret,
+      { expiresIn: '1h' }
+    );
   });
 
   beforeEach(async () => {
@@ -58,6 +98,9 @@ describe('Milestone 3 — Step 4: Upstox OAuth 2.0 Authentication & Token Lifecy
 
   after(async () => {
     await tokenService.clearToken();
+    await prisma.user.deleteMany({
+      where: { id: { in: ['admin_test_user_id', 'std_test_user_id'] } },
+    });
   });
 
   describe('1. OAuth State Service (CSRF Protection & Atomic Single-Use)', () => {
@@ -369,8 +412,21 @@ describe('Milestone 3 — Step 4: Upstox OAuth 2.0 Authentication & Token Lifecy
   });
 
   describe('3. Express OAuth Controller & Endpoints (/api/auth/upstox)', () => {
-    it('GET /api/auth/upstox/start should redirect browser to official Upstox authorization dialog', async () => {
-      const res = await request(app).get('/api/auth/upstox/start');
+    it('GET /api/auth/upstox/start should reject unauthenticated callers (401) and non-ADMIN users (403)', async () => {
+      const unauth = await request(app).get('/api/auth/upstox/start');
+      assert.equal(unauth.status, 401);
+
+      const stdForbidden = await request(app)
+        .get('/api/auth/upstox/start')
+        .set('Authorization', `Bearer ${standardUserJwt}`);
+      assert.equal(stdForbidden.status, 403);
+      assert.equal(stdForbidden.body.error.code, 'FORBIDDEN');
+    });
+
+    it('GET /api/auth/upstox/start should redirect ADMIN browser to official Upstox authorization dialog', async () => {
+      const res = await request(app)
+        .get('/api/auth/upstox/start')
+        .set('Authorization', `Bearer ${adminUserJwt}`);
 
       assert.equal(res.status, 302, 'Should respond with HTTP 302 Found redirect');
       const location = res.headers.location;
@@ -379,16 +435,19 @@ describe('Milestone 3 — Step 4: Upstox OAuth 2.0 Authentication & Token Lifecy
       assert.ok(location.includes('state='));
     });
 
-    it('GET /api/auth/upstox/login alias should redirect browser identically to /start', async () => {
-      const res = await request(app).get('/api/auth/upstox/login');
+    it('GET /api/auth/upstox/login alias should redirect ADMIN browser identically to /start', async () => {
+      const res = await request(app)
+        .get('/api/auth/upstox/login')
+        .set('Authorization', `Bearer ${adminUserJwt}`);
 
       assert.equal(res.status, 302);
       assert.ok(res.headers.location.startsWith(UPSTOX_AUTH_DIALOG_URL));
     });
 
-    it('GET /api/auth/upstox/start with Accept: application/json should return JSON with authUrl', async () => {
+    it('GET /api/auth/upstox/start with Accept: application/json should return JSON with authUrl for ADMIN', async () => {
       const res = await request(app)
         .get('/api/auth/upstox/start')
+        .set('Authorization', `Bearer ${adminUserJwt}`)
         .set('Accept', 'application/json');
 
       assert.equal(res.status, 200);
@@ -543,20 +602,33 @@ describe('Milestone 3 — Step 4: Upstox OAuth 2.0 Authentication & Token Lifecy
       assert.equal(storedToken, sampleAccessToken);
     });
 
-    it('POST /api/auth/upstox/disconnect should succeed for authorized requests with valid JWT, clear credentials, and NEVER return sensitive data', async () => {
+    it('POST /api/auth/upstox/disconnect should reject standard USER (403) and cookie requests without CSRF (403)', async () => {
+      await tokenService.saveAccessToken(sampleAccessToken);
+
+      const resUser = await request(app)
+        .post('/api/auth/upstox/disconnect')
+        .set('Authorization', `Bearer ${standardUserJwt}`);
+      assert.equal(resUser.status, 403);
+      assert.equal(resUser.body.error.code, 'FORBIDDEN');
+
+      const resCookieNoCsrf = await request(app)
+        .post('/api/auth/upstox/disconnect')
+        .set('Origin', config.cors?.origin || 'http://localhost:5173')
+        .set('Cookie', [`stocksense_access_token=${adminUserJwt}`]);
+      assert.equal(resCookieNoCsrf.status, 403);
+      assert.equal(resCookieNoCsrf.body.error.code, 'MISSING_CSRF_TOKEN');
+
+      // Token remains intact
+      assert.equal(await tokenService.getAccessToken(), sampleAccessToken);
+    });
+
+    it('POST /api/auth/upstox/disconnect should succeed for authorized ADMIN with valid JWT, clear credentials, and NEVER return sensitive data', async () => {
       await tokenService.saveAccessToken(sampleAccessToken);
       assert.ok(await tokenService.getAccessToken());
 
-      // Generate authentic JWT signed with backend jwt.secret
-      const validJwt = jwt.sign(
-        { userId: 'admin_test_user_id', role: 'ADMIN', email: 'admin@stocksense.ai' },
-        config.jwt.secret,
-        { expiresIn: '1h' }
-      );
-
       const res = await request(app)
         .post('/api/auth/upstox/disconnect')
-        .set('Authorization', `Bearer ${validJwt}`);
+        .set('Authorization', `Bearer ${adminUserJwt}`);
 
       assert.equal(res.status, 200);
       assert.equal(res.body.success, true);
@@ -613,6 +685,7 @@ describe('Milestone 3 — Step 4: Upstox OAuth 2.0 Authentication & Token Lifecy
       for (let i = 0; i < 15; i++) {
         const res = await request(app)
           .get('/api/auth/upstox/start')
+          .set('Authorization', `Bearer ${adminUserJwt}`)
           .set('Accept', 'application/json');
 
         if (res.status === 429) {
@@ -769,16 +842,20 @@ describe('Milestone 3 — Step 4: Upstox OAuth 2.0 Authentication & Token Lifecy
       // 1. GET /api/auth/upstox/start
       const resStart = await request(app)
         .get('/api/auth/upstox/start')
+        .set('Authorization', `Bearer ${adminUserJwt}`)
         .set('Accept', 'application/json');
       assertSecurityHeaders(resStart, 'GET /start');
 
       // 2. GET /api/auth/upstox/login (alias endpoint, testing both JSON and 302 redirect)
       const resLoginJson = await request(app)
         .get('/api/auth/upstox/login')
+        .set('Authorization', `Bearer ${adminUserJwt}`)
         .set('Accept', 'application/json');
       assertSecurityHeaders(resLoginJson, 'GET /login (JSON)');
 
-      const resLoginRedirect = await request(app).get('/api/auth/upstox/login');
+      const resLoginRedirect = await request(app)
+        .get('/api/auth/upstox/login')
+        .set('Authorization', `Bearer ${adminUserJwt}`);
       assert.equal(resLoginRedirect.status, 302);
       assertSecurityHeaders(resLoginRedirect, 'GET /login (302 Redirect)');
 
@@ -802,14 +879,9 @@ describe('Milestone 3 — Step 4: Upstox OAuth 2.0 Authentication & Token Lifecy
       assert.equal(resDiscUnauthorized.status, 401);
       assertSecurityHeaders(resDiscUnauthorized, 'POST /disconnect (401 Unauthorized)');
 
-      const validJwt = jwt.sign(
-        { userId: 'admin_audit_user', role: 'ADMIN' },
-        config.jwt.secret,
-        { expiresIn: '5m' }
-      );
       const resDiscAuthorized = await request(app)
         .post('/api/auth/upstox/disconnect')
-        .set('Authorization', `Bearer ${validJwt}`);
+        .set('Authorization', `Bearer ${adminUserJwt}`);
       assert.equal(resDiscAuthorized.status, 200);
       assertSecurityHeaders(resDiscAuthorized, 'POST /disconnect (200 Authorized)');
     });

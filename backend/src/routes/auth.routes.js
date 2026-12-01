@@ -6,6 +6,8 @@ import {
   refresh,
   logout,
   getCurrentUser,
+  getSessions,
+  revokeSession,
 } from '../controllers/auth.controller.js';
 import { requireAuth } from '../middleware/auth.js';
 import { csrfProtection } from '../middleware/csrf.js';
@@ -57,5 +59,7 @@ router.post('/logout', csrfProtection, (req, res, next) => {
  * Returns authenticated user profile.
  */
 router.get('/me', requireAuth, getCurrentUser);
+router.get('/sessions', requireAuth, getSessions);
+router.delete('/sessions/:sessionId', requireAuth, csrfProtection, revokeSession);
 
 export default router;

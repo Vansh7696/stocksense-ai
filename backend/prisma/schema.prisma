@@ -26,7 +26,9 @@ model User {
 
   watchlists   Watchlist[]
   sessions     UserSession[]
-  alerts       StockAlert[]
+  alerts             StockAlert[]
+  alertNotifications AlertNotification[]
+  backtestRuns       BacktestRun[]
 
   @@map("users")
 }
@@ -108,6 +110,12 @@ model Stock {
   historicalPrices HistoricalPrice[]
   watchlistStocks WatchlistStock[]
   alerts          StockAlert[]
+  recommendations Recommendation[]
+  backtestRuns       BacktestRun[]
+  fundamentals       CompanyFundamental[]
+  corporateActions   CorporateAction[]
+  newsArticles       NewsArticle[]
+  alertNotifications AlertNotification[]
 
   @@unique([exchangeId, symbol, segment])
   @@index([symbol])
@@ -206,22 +214,185 @@ model SystemConfig {
 // 7. Stock Alerts (Milestone 4, Phase 4B)
 // -------------------------------------------------------------
 model StockAlert {
-  id          String    @id @default(uuid())
-  userId      String
-  stockId     String
-  alertType   String    @db.VarChar(32) // "PRICE_ABOVE", "PRICE_BELOW", "PCT_CHANGE_UP", "PCT_CHANGE_DOWN"
-  targetValue Decimal   @db.Decimal(14, 4)
-  notes       String?   @db.VarChar(255)
-  isActive    Boolean   @default(true)
-  triggeredAt DateTime? @db.Timestamptz(3)
-  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
-  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+  id              String              @id @default(uuid())
+  userId          String
+  stockId         String
+  alertType       String              @db.VarChar(32)
+  targetValue     Decimal             @db.Decimal(14, 4)
+  notes           String?             @db.VarChar(255)
+  cooldownMinutes Int                 @default(60)
+  isActive        Boolean             @default(true)
+  triggeredAt     DateTime?           @db.Timestamptz(3)
+  lastTriggeredAt DateTime?           @db.Timestamptz(3)
+  createdAt       DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime            @updatedAt @db.Timestamptz(3)
 
-  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  stock       Stock     @relation(fields: [stockId], references: [id], onDelete: Cascade)
+  user            User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  stock           Stock               @relation(fields: [stockId], references: [id], onDelete: Cascade)
+  notifications   AlertNotification[]
 
   @@index([userId])
   @@index([stockId])
   @@index([isActive])
   @@map("stock_alerts")
+}
+
+// -------------------------------------------------------------
+// 8. Explainable AI Recommendations (Phase 2 Milestone 2)
+// -------------------------------------------------------------
+model Recommendation {
+  id                   String    @id @default(uuid())
+  stockId              String
+  horizon              Int
+  action               String    @db.VarChar(16)
+  confidence           Decimal   @db.Decimal(6, 4)
+  compositeScore       Decimal   @db.Decimal(7, 4)
+  technicalScore       Decimal?  @db.Decimal(7, 4)
+  sentimentPolarity    Decimal?  @db.Decimal(7, 4)
+  factorsSnapshot      Json
+  contradictions       Json
+  dataFreshness        String    @db.VarChar(32)
+  candleTimestamp      DateTime? @db.Timestamptz(3)
+  modelManifestVersion String?   @db.VarChar(128)
+  rationale            String    @db.Text
+  expiresAt            DateTime  @db.Timestamptz(3)
+  createdAt            DateTime  @default(now()) @db.Timestamptz(3)
+
+  stock                Stock     @relation(fields: [stockId], references: [id], onDelete: Cascade)
+
+  @@index([stockId, horizon, createdAt(sort: Desc)])
+  @@index([action, expiresAt])
+  @@map("recommendations")
+}
+
+// -------------------------------------------------------------
+// 9. Strategy Backtest Runs (Phase 2 Milestone 3)
+// -------------------------------------------------------------
+model BacktestRun {
+  id                    String   @id @default(uuid())
+  userId                String
+  stockId               String
+  strategy              String   @db.VarChar(64)
+  interval              String   @default("1D") @db.VarChar(8)
+  startDate             DateTime @db.Timestamptz(3)
+  endDate               DateTime @db.Timestamptz(3)
+  initialCapital        Decimal  @db.Decimal(14, 2)
+  finalEquity           Decimal  @db.Decimal(14, 2)
+  totalReturnPct        Decimal  @db.Decimal(10, 4)
+  maxDrawdownPct        Decimal  @db.Decimal(10, 4)
+  sharpeRatio           Decimal  @db.Decimal(10, 4)
+  winRatePct            Decimal  @db.Decimal(10, 4)
+  profitFactor          Decimal? @db.Decimal(10, 4)
+  totalTrades           Int
+  totalTransactionCosts Decimal  @db.Decimal(14, 2)
+  benchmarkSymbol       String   @default("NIFTY 50") @db.VarChar(32)
+  benchmarkReturnPct    Decimal? @db.Decimal(10, 4)
+  configSnapshot        Json
+  metricsSnapshot       Json
+  tradesSnapshot        Json
+  equityCurveSnapshot   Json
+  createdAt             DateTime @default(now()) @db.Timestamptz(3)
+
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  stock                 Stock    @relation(fields: [stockId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([stockId, createdAt(sort: Desc)])
+  @@map("backtest_runs")
+}
+
+// -------------------------------------------------------------
+// 10. Company Fundamentals, Corporate Actions & Financial News (Phase 2 Milestone 4)
+// -------------------------------------------------------------
+model CompanyFundamental {
+  id               String   @id @default(uuid())
+  stockId          String
+  fiscalPeriod     String   @db.VarChar(32)
+  peRatio          Decimal? @db.Decimal(10, 4)
+  pbRatio          Decimal? @db.Decimal(10, 4)
+  roePct           Decimal? @db.Decimal(10, 4)
+  debtToEquity     Decimal? @db.Decimal(10, 4)
+  dividendYieldPct Decimal? @db.Decimal(10, 4)
+  marketCapCr      Decimal? @db.Decimal(16, 2)
+  eps              Decimal? @db.Decimal(12, 4)
+  revenueCr        Decimal? @db.Decimal(16, 2)
+  netProfitCr      Decimal? @db.Decimal(16, 2)
+  source           String   @db.VarChar(64)
+  asOfDate         DateTime @db.Timestamptz(3)
+  fetchedAt        DateTime @default(now()) @db.Timestamptz(3)
+
+  stock            Stock    @relation(fields: [stockId], references: [id], onDelete: Cascade)
+
+  @@unique([stockId, fiscalPeriod, source])
+  @@index([stockId, asOfDate(sort: Desc)])
+  @@map("company_fundamentals")
+}
+
+model CorporateAction {
+  id         String    @id @default(uuid())
+  stockId    String
+  actionType String    @db.VarChar(32)
+  title      String    @db.VarChar(255)
+  exDate     DateTime? @db.Timestamptz(3)
+  recordDate DateTime? @db.Timestamptz(3)
+  details    Json
+  source     String    @db.VarChar(64)
+  externalId String    @db.VarChar(128)
+  fetchedAt  DateTime  @default(now()) @db.Timestamptz(3)
+
+  stock      Stock     @relation(fields: [stockId], references: [id], onDelete: Cascade)
+
+  @@unique([stockId, externalId])
+  @@index([stockId, exDate(sort: Desc)])
+  @@map("corporate_actions")
+}
+
+model NewsArticle {
+  id                String   @id @default(uuid())
+  stockId           String?
+  symbol            String?  @db.VarChar(32)
+  title             String   @db.VarChar(512)
+  summary           String?  @db.Text
+  source            String   @db.VarChar(128)
+  url               String   @unique @db.VarChar(1024)
+  externalHash      String   @unique @db.VarChar(64)
+  publishedAt       DateTime @db.Timestamptz(3)
+  sentimentPolarity Decimal? @db.Decimal(6, 4)
+  sentimentLabel    String?  @db.VarChar(16)
+  fetchedAt         DateTime @default(now()) @db.Timestamptz(3)
+
+  stock             Stock?   @relation(fields: [stockId], references: [id], onDelete: SetNull)
+
+  @@index([stockId, publishedAt(sort: Desc)])
+  @@index([symbol, publishedAt(sort: Desc)])
+  @@index([publishedAt(sort: Desc)])
+  @@map("news_articles")
+}
+
+// -------------------------------------------------------------
+// 11. Persistent Alert Notifications Center (Phase 2 Milestone 5)
+// -------------------------------------------------------------
+model AlertNotification {
+  id             String      @id @default(uuid())
+  alertId        String?
+  userId         String
+  stockId        String
+  symbol         String      @db.VarChar(32)
+  alertType      String      @db.VarChar(32)
+  title          String      @db.VarChar(255)
+  message        String      @db.Text
+  triggerPrice   Decimal?    @db.Decimal(14, 4)
+  payload        Json
+  channel        String      @default("IN_APP") @db.VarChar(32)
+  deliveryStatus String      @default("DELIVERED") @db.VarChar(32)
+  readAt         DateTime?   @db.Timestamptz(3)
+  createdAt      DateTime    @default(now()) @db.Timestamptz(3)
+
+  alert          StockAlert? @relation(fields: [alertId], references: [id], onDelete: SetNull)
+  user           User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  stock          Stock       @relation(fields: [stockId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt(sort: Desc)])
+  @@index([alertId, createdAt(sort: Desc)])
+  @@map("alert_notifications")
 }

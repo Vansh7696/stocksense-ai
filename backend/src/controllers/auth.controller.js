@@ -269,3 +269,52 @@ export async function getCurrentUser(req, res, next) {
     next(err);
   }
 }
+
+/**
+ * GET /api/auth/sessions
+ * Lists active sessions belonging to the authenticated user.
+ */
+export async function getSessions(req, res, next) {
+  try {
+    const userId = req.user?.id || req.user?.sub || req.user?.userId;
+    const currentSessionId = req.session?.id || req.user?.sid || null;
+    const sessions = await authService.listUserSessions(userId, currentSessionId);
+
+    return res.json({
+      success: true,
+      data: {
+        sessions,
+        count: sessions.length,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * DELETE /api/auth/sessions/:sessionId
+ * Revokes an active session owned by the authenticated user.
+ */
+export async function revokeSession(req, res, next) {
+  try {
+    const userId = req.user?.id || req.user?.sub || req.user?.userId;
+    const { sessionId } = req.params;
+    const currentSessionId = req.session?.id || req.user?.sid || null;
+
+    const result = await authService.revokeUserSessionById(userId, sessionId);
+    if (currentSessionId && sessionId === currentSessionId) {
+      clearAuthCookies(res);
+    }
+
+    return res.json({
+      success: true,
+      message: result.alreadyRevoked
+        ? 'Session was already revoked.'
+        : 'Session revoked successfully.',
+      data: result,
+    });
+  } catch (err) {
+    next(err);
+  }
+}

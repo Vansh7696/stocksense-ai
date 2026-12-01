@@ -185,4 +185,92 @@ test.describe('StockSense AI — Master E2E Browser Test Suite (Milestone 6D.3)'
     await expect(page.locator('text=Last EOD Close:')).toBeVisible();
     await expect(page.getByText('ADVANCING', { exact: true })).toBeVisible();
   });
+
+  // 21. Phase 2 Milestone 1: Active Settings Page (Upstox OAuth RBAC & User Sessions)
+  test('21. Renders Settings page enforcing role-aware Upstox controls and active sessions', async ({ page }) => {
+    await page.goto('/settings');
+    await expect(page.locator('h1:has-text("Platform Settings & Integrations")')).toBeVisible();
+    await expect(page.locator('text=Upstox Broker API V3 Integration')).toBeVisible();
+    await expect(page.locator('text=Administrator (`ADMIN`) permissions are required')).toBeVisible();
+    await expect(page.locator('text=Active Login Sessions')).toBeVisible();
+    await expect(page.locator('text=CURRENT SESSION')).toBeVisible();
+
+    // Verify ADMIN user sees Upstox Connect/Disconnect controls and Admin Telemetry
+    await page.route('**/api/auth/me', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          data: {
+            user: {
+              id: 'admin-e2e-1',
+              email: 'admin@stocksense.ai',
+              fullName: 'Admin Tester',
+              role: 'ADMIN',
+            },
+          },
+        }),
+      });
+    });
+    await page.route('**/api/admin/monitoring/drift', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          data: { monitoringStatus: 'ACTIVE', monitoredFeatureCount: 0, driftTelemetry: {} },
+        }),
+      });
+    });
+    await page.route('**/api/admin/system/summary', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          data: { database: { status: 'CONNECTED', counts: {} }, redis: { status: 'CONNECTED' }, mlService: { status: 'AVAILABLE' } },
+        }),
+      });
+    });
+
+    await page.goto('/settings');
+    await expect(page.locator('text=Connect Upstox OAuth')).toBeVisible();
+    await expect(page.locator('text=Admin Telemetry & Feature Drift Diagnostics')).toBeVisible();
+  });
+
+  // 22. Phase 2 Milestone 2: AI Explainable Recommendations Page
+  test('22. Renders Explainable Recommendations with action badges, factors and disclaimer', async ({ page }) => {
+    await page.goto('/recommendations');
+    await expect(page.locator('h1:has-text("AI Explainable Recommendations")')).toBeVisible();
+    await expect(page.locator('main').getByText('RELIANCE').first()).toBeVisible();
+    await expect(page.locator('text=Not registered SEBI investment advice')).toBeVisible();
+  });
+
+  // 23. Phase 2 Milestone 3: Causal Strategy Backtesting Page
+  test('23. Renders Strategy Backtesting workbench with equity curve and trade ledger', async ({ page }) => {
+    await page.goto('/backtesting');
+    await expect(page.locator('h1:has-text("Walk-Forward Strategy Backtesting")')).toBeVisible();
+    await expect(page.locator('text=ZERO LOOK-AHEAD BIAS')).toBeVisible();
+    await expect(page.locator('text=EXECUTION TRADE LEDGER')).toBeVisible();
+  });
+
+  // 24. Phase 2 Milestone 4: Live Financial News & Fundamentals Panel
+  test('24. Renders Financial News feed and Stock Detail Fundamentals panel', async ({ page }) => {
+    await page.goto('/news');
+    await expect(page.locator('h1:has-text("Financial News & Sentiment Feed")')).toBeVisible();
+    await expect(page.locator('text=Reliance expands renewable energy capacity')).toBeVisible();
+
+    await page.goto('/stocks/RELIANCE?exchange=NSE');
+    await expect(page.locator('text=Company Fundamentals & Corporate Actions')).toBeVisible();
+    await expect(page.locator('text=Final Dividend ₹10.00 per Share')).toBeVisible();
+  });
+
+  // 25. Phase 2 Milestone 5: Technical Alerts & Persistent Notification Center Inbox
+  test('25. Renders Notification Center Inbox and unread badge on Alerts page', async ({ page }) => {
+    await page.goto('/alerts');
+    await expect(page.locator('text=NOTIFICATION CENTER INBOX')).toBeVisible();
+    await expect(page.locator('text=RELIANCE RSI Overbought Alert')).toBeVisible();
+    await expect(page.locator('button:has-text("Mark All Read")')).toBeVisible();
+  });
 });

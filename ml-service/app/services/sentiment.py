@@ -356,10 +356,13 @@ class FinancialSentimentAnalyzer:
         if n == 0:
             overall_pol = 0.0
             overall_lbl = SentimentLabel.NEUTRAL
-            overall_conf = 0.5
+            overall_conf = 0.0
             b_ratio = 0.0
             be_ratio = 0.0
-            neu_ratio = 1.0
+            neu_ratio = 0.0
+            status = "UNAVAILABLE"
+            data_freshness = "UNAVAILABLE"
+            message = "No verified financial news headlines were supplied for analysis."
         else:
             overall_pol = round(total_polarity / n, 4)
             b_ratio = round(bullish_count / n, 4)
@@ -374,6 +377,9 @@ class FinancialSentimentAnalyzer:
                 overall_lbl = SentimentLabel.NEUTRAL
 
             overall_conf = round(min(1.0, 0.5 + abs(overall_pol) * 0.5), 4)
+            status = "AVAILABLE"
+            data_freshness = "LIVE"
+            message = None
 
         return SentimentSummaryResponse(
             symbol=symbol,
@@ -386,24 +392,40 @@ class FinancialSentimentAnalyzer:
             neutral_ratio=neu_ratio,
             headlines=analyzed,
             analyzed_at_utc=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+            status=status,
+            data_freshness=data_freshness,
+            is_synthetic=False,
+            message=message,
         )
 
-    def get_summary_for_symbol(self, symbol: str) -> SentimentSummaryResponse:
+    def get_summary_for_symbol(self, symbol: str, include_samples: bool = False) -> SentimentSummaryResponse:
         """
-        Returns an analyzed sentiment summary using curated recent news for blue chips
-        or generated domain news.
-        """
-        raw_items = DEFAULT_SAMPLE_NEWS.get(symbol.upper(), [])
-        if not raw_items:
-            # Fallback for other tickers
-            raw_items = [
-                {
-                    "title": f"{symbol} consolidates ahead of monthly derivatives expiry",
-                    "source": "Market News",
-                    "published_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-                }
-            ]
+        Returns sentiment summary for a symbol.
 
+        By default, synthetic/sample headlines are never fabricated or returned;
+        callers without persisted real news articles receive an explicit UNAVAILABLE
+        response with zero headlines.
+        """
+        normalized_symbol = symbol.upper().strip()
+        if not include_samples:
+            return SentimentSummaryResponse(
+                symbol=normalized_symbol,
+                overall_polarity=0.0,
+                overall_label=SentimentLabel.NEUTRAL,
+                confidence=0.0,
+                sample_count=0,
+                bullish_ratio=0.0,
+                bearish_ratio=0.0,
+                neutral_ratio=0.0,
+                headlines=[],
+                analyzed_at_utc=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                status="UNAVAILABLE",
+                data_freshness="UNAVAILABLE",
+                is_synthetic=False,
+                message="No verified live or persisted financial news headlines available for this symbol.",
+            )
+
+        raw_items = DEFAULT_SAMPLE_NEWS.get(normalized_symbol, [])
         items = [
             HeadlineItem(
                 id=f"news-{i}",
@@ -413,7 +435,11 @@ class FinancialSentimentAnalyzer:
             )
             for i, item in enumerate(raw_items)
         ]
-        return self.analyze_headlines(items, symbol=symbol.upper())
+        summary = self.analyze_headlines(items, symbol=normalized_symbol)
+        if items:
+            summary.is_synthetic = True
+            summary.data_freshness = "SAMPLE"
+        return summary
 
     def fuse_prediction_with_sentiment(
         self,

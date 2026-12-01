@@ -322,6 +322,44 @@ export class MLServiceClient {
   }
 
   /**
+   * Invokes Python FastAPI endpoint POST /api/sentiment/analyze
+   */
+  async analyzeSentiment(symbol, headlines = [], options = {}) {
+    const response = await this._request({
+      method: 'POST',
+      path: '/api/sentiment/analyze',
+      data: {
+        symbol: String(symbol || 'UNKNOWN').toUpperCase(),
+        headlines,
+      },
+      timeout: options.timeout || this.timeout,
+      correlationId: options.correlationId,
+      httpErrorPrefix: 'ML sentiment analysis error',
+      httpErrorCode: 'ML_SENTIMENT_ERROR',
+      unavailableMessage: `ML sentiment service is unavailable at ${this.baseUrl}.`,
+      communicationLabel: 'ML sentiment service',
+    });
+    return response.data;
+  }
+
+  /**
+   * Invokes Python FastAPI endpoint GET /api/monitoring/drift/status
+   */
+  async getDriftStatus(options = {}) {
+    const response = await this._request({
+      method: 'GET',
+      path: '/api/monitoring/drift/status',
+      timeout: options.timeout || this.timeout,
+      correlationId: options.correlationId,
+      httpErrorPrefix: 'ML monitoring error',
+      httpErrorCode: 'ML_MONITORING_ERROR',
+      unavailableMessage: `ML monitoring service is unavailable at ${this.baseUrl}.`,
+      communicationLabel: 'ML monitoring service',
+    });
+    return response.data;
+  }
+
+  /**
    * Invokes Python FastAPI endpoint POST /api/patterns/analyze
    */
   async analyzeTechnicalPatterns(candles, symbol = 'UNKNOWN', options = {}) {
@@ -338,6 +376,41 @@ export class MLServiceClient {
       httpErrorCode: 'ML_PATTERN_ERROR',
       unavailableMessage: `ML pattern service is unavailable at ${this.baseUrl}.`,
       communicationLabel: 'ML pattern service',
+    });
+    return response.data;
+  }
+
+  /**
+   * Invokes Python FastAPI endpoint POST /api/backtesting/run
+   */
+  async runBacktest(payload, options = {}) {
+    const response = await this._request({
+      method: 'POST',
+      path: '/api/backtesting/run',
+      data: {
+        symbol: payload.symbol,
+        strategy: payload.strategy,
+        candles: this.formatCandlesForML(payload.candles),
+        benchmark_candles:
+          Array.isArray(payload.benchmarkCandles) && payload.benchmarkCandles.length > 0
+            ? this.formatCandlesForML(payload.benchmarkCandles)
+            : null,
+        benchmark_symbol: payload.benchmarkSymbol || 'NIFTY 50',
+        initial_capital: payload.initialCapital,
+        position_size_pct: payload.positionSizePct,
+        slippage_bps: payload.slippageBps,
+        brokerage_bps: payload.brokerageBps,
+        stt_bps: payload.sttBps,
+        stop_loss_pct: payload.stopLossPct,
+        take_profit_pct: payload.takeProfitPct,
+        params: payload.params || {},
+      },
+      timeout: options.timeout || Math.max(this.timeout, 15000),
+      correlationId: options.correlationId,
+      httpErrorPrefix: 'ML backtesting error',
+      httpErrorCode: 'ML_BACKTESTING_ERROR',
+      unavailableMessage: `ML backtesting service is unavailable at ${this.baseUrl}.`,
+      communicationLabel: 'ML backtesting service',
     });
     return response.data;
   }

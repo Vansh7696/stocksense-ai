@@ -9,6 +9,8 @@ import mlClientService from '../services/mlClient.service.js';
 import cacheService, { CACHE_TTL } from '../services/cache.service.js';
 import logger from '../utils/logger.js';
 import { AppError } from '../middleware/errorHandler.js';
+import { fetchLatestChronologicalCandles } from '../utils/candleQuery.js';
+import newsService from '../services/news.service.js';
 
 /**
  * GET /api/stocks/:id/sentiment
@@ -62,46 +64,96 @@ export async function getStockSentiment(req, res, next) {
       });
     }
 
-    // 3. Request sentiment summary from FastAPI ML service
-    const sentimentSummary = await mlClientService.getSentimentSummary(stock.symbol, {
-      correlationId: req.correlationId,
-    });
-
-    // 4. Compute multi-factor fusion with technical forecast
-    let fusionResult = null;
+    // 3. Query persisted real NewsArticle headlines first; score live via ML or return authentic UNAVAILABLE
+    let persistedHeadlines = [];
     try {
-      const defaultProbabilities = {
-        DOWN: 0.25,
-        NEUTRAL: 0.35,
-        UP: 0.40,
-      };
-
-      fusionResult = await mlClientService.fusePredictionWithSentiment(
-        {
-          symbol: stock.symbol,
-          horizon: horizonParam,
-          technical_probabilities: defaultProbabilities,
-          sentiment_polarity: sentimentSummary.overall_polarity,
-          fusion_weight: 0.25,
-        },
-        { correlationId: req.correlationId }
+      persistedHeadlines = await newsService.getPersistedHeadlinesForStock(
+        stock.id,
+        stock.symbol,
+        15
       );
-    } catch (fusionErr) {
-      logger.warn('Multi-factor fusion non-fatal warning:', { error: fusionErr.message });
+    } catch (newsErr) {
+      logger.warn('Failed to query persisted news headlines:', { error: newsErr.message });
+    }
+
+    const sentimentSummary =
+      persistedHeadlines.length > 0
+        ? await mlClientService.analyzeSentiment(stock.symbol, persistedHeadlines, {
+            correlationId: req.correlationId,
+          })
+        : await mlClientService.getSentimentSummary(stock.symbol, {
+            correlationId: req.correlationId,
+          });
+
+    const sampleCount = Number(sentimentSummary?.sample_count || 0);
+    const hasData = sampleCount > 0;
+    const status = sentimentSummary?.status || (hasData ? 'AVAILABLE' : 'UNAVAILABLE');
+    const dataFreshness = sentimentSummary?.data_freshness || (hasData ? 'LIVE' : 'UNAVAILABLE');
+    const isSynthetic = Boolean(sentimentSummary?.is_synthetic);
+    const statusMessage =
+      sentimentSummary?.message ||
+      (hasData ? null : 'No verified financial news headlines are currently available for this equity.');
+
+    // 4. Compute multi-factor fusion strictly from real DB candle probabilities + verified sentiment
+    let fusionResult = null;
+    if (hasData) {
+      try {
+        const { candles } = await fetchLatestChronologicalCandles({
+          stockId: stock.id,
+          interval: '1D',
+          limit: 250,
+        });
+
+        if (Array.isArray(candles) && candles.length >= 200) {
+          const mlPrediction = await mlClientService.predictMultiHorizon(stock.symbol, {
+            candles,
+            correlationId: req.correlationId,
+          });
+          const horizonPred =
+            mlPrediction?.predictions?.[horizonParam] ||
+            mlPrediction?.predictions?.[String(horizonParam)];
+
+          if (horizonPred?.probabilities) {
+            fusionResult = await mlClientService.fusePredictionWithSentiment(
+              {
+                symbol: stock.symbol,
+                horizon: horizonParam,
+                technical_probabilities: horizonPred.probabilities,
+                sentiment_polarity: sentimentSummary.overall_polarity,
+                fusion_weight: 0.25,
+              },
+              { correlationId: req.correlationId }
+            );
+          }
+        } else {
+          logger.info('Skipping multi-factor fusion: insufficient historical candles (< 200).', {
+            stockId: stock.id,
+            symbol: stock.symbol,
+            candleCount: candles?.length || 0,
+          });
+        }
+      } catch (fusionErr) {
+        logger.warn('Multi-factor fusion non-fatal warning:', { error: fusionErr.message });
+      }
     }
 
     const payload = {
       symbol: stock.symbol,
       companyName: stock.companyName,
       exchange: stock.exchange.code,
-      overallPolarity: sentimentSummary.overall_polarity,
-      overallLabel: sentimentSummary.overall_label,
-      confidence: sentimentSummary.confidence,
-      sampleCount: sentimentSummary.sample_count,
+      status,
+      hasData,
+      dataFreshness,
+      isSynthetic,
+      message: statusMessage,
+      overallPolarity: sentimentSummary.overall_polarity ?? 0,
+      overallLabel: sentimentSummary.overall_label || 'NEUTRAL',
+      confidence: sentimentSummary.confidence ?? 0,
+      sampleCount,
       ratios: {
-        bullish: sentimentSummary.bullish_ratio,
-        bearish: sentimentSummary.bearish_ratio,
-        neutral: sentimentSummary.neutral_ratio,
+        bullish: sentimentSummary.bullish_ratio ?? 0,
+        bearish: sentimentSummary.bearish_ratio ?? 0,
+        neutral: sentimentSummary.neutral_ratio ?? 0,
       },
       headlines: (sentimentSummary.headlines || []).map((h) => ({
         id: h.id,
@@ -128,9 +180,11 @@ export async function getStockSentiment(req, res, next) {
       analyzedAtUtc: sentimentSummary.analyzed_at_utc,
     };
 
-    // 5. Cache in Redis (TTL: 5 minutes / 300 seconds)
-    const ttl = CACHE_TTL.DEFAULT || 300;
-    await cacheService.set(cacheKey, payload, ttl);
+    // 5. Cache in Redis only when authentic headlines exist (avoid caching UNAVAILABLE state)
+    if (hasData) {
+      const ttl = CACHE_TTL.DEFAULT || 300;
+      await cacheService.set(cacheKey, payload, ttl);
+    }
 
     return res.status(200).json({
       success: true,
