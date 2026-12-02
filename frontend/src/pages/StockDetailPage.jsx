@@ -21,6 +21,7 @@ import {
   ChevronRight,
   TrendingUp,
   Info,
+  BotMessageSquare,
 } from 'lucide-react';
 import { getStockById, getStockPrices, getStockIndicators } from '../services/api';
 import { buildStockPriceQueryParams } from '../utils/chartCandles';
@@ -443,8 +444,17 @@ export default function StockDetailPage() {
           <span className="text-slate-500">({stock.exchange?.code || 'NSE'})</span>
         </div>
 
-        {/* Right actions: Watchlist & Refresh */}
+        {/* Right actions: Ask AI, Watchlist & Refresh */}
         <div className="flex items-center gap-2">
+          <Link
+            to={`/assistant?symbol=${encodeURIComponent(stock.symbol)}&exchange=${encodeURIComponent(stock.exchange?.code || 'NSE')}&prompt=${encodeURIComponent(`Provide a complete research brief for ${stock.symbol} covering price trend, technical indicators, sentiment, and data health.`)}&autoSend=1`}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600/15 hover:bg-blue-600/25 border border-blue-500/35 text-xs font-mono text-blue-300 transition-colors"
+            data-testid="stock-ask-ai-link"
+          >
+            <BotMessageSquare className="w-3.5 h-3.5 text-blue-400" />
+            <span>Ask AI</span>
+          </Link>
+
           <Button
             variant={inWatchlist ? 'primary' : 'secondary'}
             size="sm"

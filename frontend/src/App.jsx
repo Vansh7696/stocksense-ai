@@ -14,6 +14,7 @@ import SettingsPage from './pages/SettingsPage';
 import RecommendationsPage from './pages/RecommendationsPage';
 import BacktestingPage from './pages/BacktestingPage';
 import NewsPage from './pages/NewsPage';
+import AssistantPage from './pages/AssistantPage';
 import NotFoundPage from './pages/NotFoundPage';
 import ProtectedRoute from './components/auth/ProtectedRoute';
 
@@ -98,10 +99,9 @@ export default function App() {
               <Route
                 path="assistant"
                 element={
-                  <PlaceholderPage
-                    title="AI Financial Research Assistant"
-                    description="Interactive conversational intelligence for company filings, quarterly earnings, and technical levels."
-                  />
+                  <ProtectedRoute>
+                    <AssistantPage />
+                  </ProtectedRoute>
                 }
               />
               <Route

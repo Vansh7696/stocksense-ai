@@ -397,6 +397,16 @@ export default function StockPredictionDashboard({ stock, selectedExchange }) {
               <Badge variant={exchange === 'NSE' ? 'info' : 'purple'} size="xs" mono>
                 {exchange}
               </Badge>
+
+              {symbol && (
+                <Link
+                  to={`/assistant?symbol=${encodeURIComponent(symbol)}&exchange=${encodeURIComponent(exchange || 'NSE')}&prompt=${encodeURIComponent(`Explain ${symbol} multi-horizon ML predictions and top feature drivers.`)}&autoSend=1`}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-purple-500/15 hover:bg-purple-500/25 border border-purple-500/30 text-[11px] font-mono text-purple-300 transition-colors"
+                >
+                  <Brain className="w-3 h-3" />
+                  <span>Explain Forecast with AI</span>
+                </Link>
+              )}
             </div>
 
             {/* Subtitle Metadata Line */}

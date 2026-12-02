@@ -1,4 +1,5 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import {
   Activity,
   BarChart2,
@@ -7,6 +8,7 @@ import {
   TrendingUp,
   Waves,
   AlertCircle,
+  BotMessageSquare,
 } from 'lucide-react';
 import { Card, Badge, Skeleton, ErrorState, EmptyState } from '../ui';
 
@@ -146,7 +148,7 @@ export default function TechnicalIndicatorsCard({
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Badge variant={warmup.variant} size="xs">
             {warmup.label}
           </Badge>
@@ -154,6 +156,15 @@ export default function TechnicalIndicatorsCard({
             <span className="text-[11px] font-mono text-slate-400 bg-fintech-card px-2 py-0.5 rounded border border-fintech-border">
               As of {String(latest.timestamp).split('T')[0]}
             </span>
+          )}
+          {symbol && (
+            <Link
+              to={`/assistant?symbol=${encodeURIComponent(symbol)}&prompt=${encodeURIComponent(`Explain ${symbol} RSI, MACD, moving averages, and volatility indicators.`)}&autoSend=1`}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/30 text-[11px] font-mono text-blue-300 transition-colors"
+            >
+              <BotMessageSquare className="w-3 h-3" />
+              <span>Explain Indicators</span>
+            </Link>
           )}
         </div>
       </div>

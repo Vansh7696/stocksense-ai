@@ -9,12 +9,13 @@ import fundamentalsService from '../services/fundamentals.service.js';
 import newsService from '../services/news.service.js';
 import { getIntelligenceTelemetrySnapshot } from '../services/retrieval/groundedRetrieval.service.js';
 import { createLlmAdapter } from '../services/retrieval/llmAdapter.js';
+import { getAssistantTelemetrySnapshot } from '../services/assistant/assistant.service.js';
 import prisma from '../config/prisma.js';
 import { AppError } from '../middleware/errorHandler.js';
 
 export async function getMonitoringSummary(req, res, next) {
   try {
-    const [drift, quality, fundamentalsFreshness, newsFreshness, ingestion] = await Promise.all([
+    const [drift, quality, fundamentalsFreshness, newsFreshness, ingestion, assistant] = await Promise.all([
       featureDriftService.getDriftMonitoringReport({
         limit: 200,
         correlationId: req.correlationId,
@@ -23,6 +24,7 @@ export async function getMonitoringSummary(req, res, next) {
       fundamentalsService.getFundamentalsFreshnessSummary(),
       newsService.getNewsFreshnessSummary(),
       ingestionMonitorService.getIngestionHistoryAndFailedJobs({ limit: 15 }),
+      getAssistantTelemetrySnapshot(),
     ]);
 
     return res.status(200).json({
@@ -60,6 +62,7 @@ export async function getMonitoringSummary(req, res, next) {
           ...getIntelligenceTelemetrySnapshot(),
           llmAdapter: createLlmAdapter().getStatus(),
         },
+        assistant,
       },
       meta: {
         correlationId: req.correlationId,
@@ -282,6 +285,25 @@ export async function recomputeSentimentHandler(req, res, next) {
   }
 }
 
+export async function getAssistantTelemetry(req, res, next) {
+  try {
+    const snapshot = await getAssistantTelemetrySnapshot();
+    return res.status(200).json({
+      success: true,
+      data: {
+        ...snapshot,
+        checkedAt: new Date().toISOString(),
+      },
+      meta: {
+        correlationId: req.correlationId,
+        timestamp: new Date().toISOString(),
+      },
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
 export default {
   getMonitoringSummary,
   getDriftReport,
@@ -292,4 +314,5 @@ export default {
   syncFundamentalsHandler,
   getRetrievalTelemetry,
   recomputeSentimentHandler,
+  getAssistantTelemetry,
 };

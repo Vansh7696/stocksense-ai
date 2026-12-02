@@ -715,6 +715,304 @@ export async function setupApiMocks(page) {
       }),
     });
   });
+
+  // AI Research Assistant (Phase 3 Milestone 3, 4 & 5)
+  const assistantStore = {
+    conversations: [
+      {
+        id: '11111111-1111-4111-8111-111111111111',
+        userId: mockUser.id,
+        title: 'RELIANCE Initial Brief',
+        activeStockId: mockStockReliance.id,
+        activeSymbol: 'RELIANCE',
+        activeStock: mockStockReliance,
+        messageCount: 2,
+        lastMessageAt: '2026-12-01T10:00:00.000Z',
+        createdAt: '2026-12-01T09:55:00.000Z',
+        updatedAt: '2026-12-01T10:00:00.000Z',
+        messages: [
+          {
+            id: 'msg-seed-u1',
+            conversationId: '11111111-1111-4111-8111-111111111111',
+            role: 'USER',
+            content: 'Summarize RELIANCE price trend and sentiment',
+            symbol: 'RELIANCE',
+            createdAt: '2026-12-01T09:59:00.000Z',
+          },
+          {
+            id: 'msg-seed-a1',
+            conversationId: '11111111-1111-4111-8111-111111111111',
+            role: 'ASSISTANT',
+            content:
+              '### Research Analysis: RELIANCE (NSE)\n\n**Price & OHLCV History [P1]:** Latest verified close is **₹2450.00**.\n\n**News & Sentiment:** Bullish coverage on renewables [N1].\n---\n_Research Note: Educational only; does not constitute investment advice._',
+            intent: 'GENERAL_STOCK_BRIEF',
+            stockId: mockStockReliance.id,
+            symbol: 'RELIANCE',
+            status: 'COMPLETED',
+            modelMode: 'DETERMINISTIC_GROUNDED',
+            latencyMs: 14,
+            citations: [
+              {
+                citationId: 'P1',
+                sourceType: 'OHLCV_MARKET_DATA',
+                sourceId: `${mockStockReliance.id}:1D`,
+                symbol: 'RELIANCE',
+                title: 'RELIANCE Verified Daily OHLCV',
+                timestamp: '2026-07-12T09:15:00.000Z',
+                excerpt: 'Close ₹2450.00, 1D +0.62%',
+                citedInText: true,
+              },
+              {
+                citationId: 'N1',
+                sourceType: 'NEWS_EVIDENCE',
+                sourceId: 'news-rel-1',
+                symbol: 'RELIANCE',
+                title: 'Reliance expands renewable energy capacity',
+                sourceName: 'Reuters',
+                url: 'https://example.test/reliance-green',
+                timestamp: '2026-07-12T08:00:00.000Z',
+                excerpt: 'Verified corporate disclosure on green energy expansion.',
+                citedInText: true,
+              },
+            ],
+            contextSummary: {
+              intent: 'GENERAL_STOCK_BRIEF',
+              availableSources: ['OHLCV_MARKET_DATA', 'NEWS_EVIDENCE'],
+              unavailableSources: [],
+              staleWarnings: [],
+            },
+            createdAt: '2026-12-01T10:00:00.000Z',
+          },
+        ],
+      },
+    ],
+    seq: 2,
+  };
+
+  await page.route(/\/api\/assistant\/conversations(\/[^/]+(\/messages)?)?(\?.*)?$/, async (route) => {
+    const req = route.request();
+    const url = req.url();
+    const method = req.method();
+    const pathname = new URL(url).pathname;
+
+    // POST /api/assistant/conversations/:id/messages
+    const msgMatch = pathname.match(/\/api\/assistant\/conversations\/([^/]+)\/messages$/);
+    if (msgMatch && method === 'POST') {
+      const conv = assistantStore.conversations.find((c) => c.id === msgMatch[1]);
+      if (!conv) {
+        await route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ success: false, error: { message: 'Conversation not found' } }) });
+        return;
+      }
+      const body = req.postDataJSON() || {};
+      const qText = body.content || body.message || '';
+      const userMsg = {
+        id: `msg-u-${assistantStore.seq++}`,
+        conversationId: conv.id,
+        role: 'USER',
+        content: qText,
+        symbol: conv.activeSymbol || body.symbol || 'RELIANCE',
+        createdAt: new Date().toISOString(),
+      };
+      const assistantMsg = {
+        id: `msg-a-${assistantStore.seq++}`,
+        conversationId: conv.id,
+        role: 'ASSISTANT',
+        content: `### Research Analysis: ${userMsg.symbol} (NSE)\n\n**Grounded Follow-Up [N1]:** Verified evidence confirms active technical & news tracking for "${qText.slice(0, 60)}".\n\n---\n_Research Note: Educational only; does not constitute investment advice._`,
+        intent: 'NEWS_AND_SENTIMENT',
+        stockId: conv.activeStockId || mockStockReliance.id,
+        symbol: userMsg.symbol,
+        status: 'COMPLETED',
+        modelMode: 'DETERMINISTIC_GROUNDED',
+        latencyMs: 18,
+        citations: [
+          {
+            citationId: 'N1',
+            sourceType: 'NEWS_EVIDENCE',
+            sourceId: 'news-e2e-followup',
+            symbol: userMsg.symbol,
+            title: `${userMsg.symbol} Grounded Disclosure Snapshot`,
+            sourceName: 'Reuters',
+            url: 'https://example.test/reliance-followup',
+            timestamp: '2026-07-12T08:00:00.000Z',
+            excerpt: 'Verified corporate catalyst tracked in local news archive.',
+            citedInText: true,
+          },
+        ],
+        contextSummary: {
+          intent: 'NEWS_AND_SENTIMENT',
+          inheritedFromConversation: true,
+          availableSources: ['NEWS_EVIDENCE'],
+          unavailableSources: [],
+          staleWarnings: [],
+        },
+        createdAt: new Date().toISOString(),
+      };
+      conv.messages.push(userMsg, assistantMsg);
+      conv.messageCount = conv.messages.length;
+      conv.lastMessageAt = assistantMsg.createdAt;
+      if (conv.title === 'New Research Chat' || conv.title.endsWith('Research Thread')) {
+        conv.title = `${userMsg.symbol}: ${qText.slice(0, 42)}`;
+      }
+      await route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          data: { conversation: conv, userMessage: userMsg, assistantMessage: assistantMsg },
+        }),
+      });
+      return;
+    }
+
+    // GET / PATCH / DELETE /api/assistant/conversations/:id
+    const idMatch = pathname.match(/\/api\/assistant\/conversations\/([^/]+)$/);
+    if (idMatch) {
+      const convIdx = assistantStore.conversations.findIndex((c) => c.id === idMatch[1]);
+      if (convIdx === -1) {
+        await route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ success: false, error: { message: 'Conversation not found' } }) });
+        return;
+      }
+      const conv = assistantStore.conversations[convIdx];
+      if (method === 'GET') {
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: { conversation: conv } }) });
+        return;
+      }
+      if (method === 'PATCH') {
+        const body = req.postDataJSON() || {};
+        if (body.title) conv.title = body.title;
+        if (Object.prototype.hasOwnProperty.call(body, 'stockId')) {
+          conv.activeStockId = body.stockId;
+          conv.activeSymbol = body.stockId ? 'RELIANCE' : null;
+        }
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: { conversation: conv } }) });
+        return;
+      }
+      if (method === 'DELETE') {
+        assistantStore.conversations.splice(convIdx, 1);
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: { deleted: true, conversationId: idMatch[1] } }) });
+        return;
+      }
+    }
+
+    // GET / POST /api/assistant/conversations
+    if (method === 'POST') {
+      const body = req.postDataJSON() || {};
+      const id = `22222222-2222-4222-8222-${String(assistantStore.seq++).padStart(12, '0')}`;
+      const sym = body.symbol ? String(body.symbol).toUpperCase() : null;
+      const created = {
+        id,
+        userId: mockUser.id,
+        title: body.title || (sym ? `${sym} Research Thread` : 'New Research Chat'),
+        activeStockId: sym ? mockStockReliance.id : null,
+        activeSymbol: sym,
+        activeStock: sym ? mockStockReliance : null,
+        messageCount: 0,
+        lastMessageAt: new Date().toISOString(),
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        messages: [],
+      };
+      assistantStore.conversations.unshift(created);
+      await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ success: true, data: { conversation: created } }) });
+      return;
+    }
+
+    const search = (new URL(url).searchParams.get('search') || '').trim().toLowerCase();
+    const filtered = search
+      ? assistantStore.conversations.filter(
+          (c) => c.title.toLowerCase().includes(search) || (c.activeSymbol || '').toLowerCase().includes(search)
+        )
+      : assistantStore.conversations;
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        success: true,
+        data: {
+          conversations: filtered,
+          pagination: { total: filtered.length, limit: 40, offset: 0, hasMore: false },
+        },
+      }),
+    });
+  });
+
+  await page.route('**/api/monitoring/assistant*', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        success: true,
+        data: {
+          status: 'OPERATIONAL',
+          llmAdapter: { provider: 'DETERMINISTIC_ONLY', configured: false, active: false, mode: 'DETERMINISTIC_EVIDENCE_ONLY' },
+          telemetry: { totalRequests: 2, completedRequests: 2, degradedRequests: 0, failedRequests: 0, avgLatencyMs: 16, injectionAttemptsDetected: 0 },
+          storage: { conversationsCount: assistantStore.conversations.length, messagesCount: 2, pendingMigration: false },
+        },
+      }),
+    });
+  });
+
+  // Phase 3 Milestone 1 & 2 Monitoring Summary / Quality / Drift / Retrieval
+  await page.route('**/api/monitoring/summary*', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        success: true,
+        data: {
+          drift: { monitoringStatus: 'ACTIVE', baselineSource: 'PRE_QUARANTINE_TRAINING', pendingMigration: false, perStockCount: 1, perModelCount: 1, perStockSummary: [], perModelSummary: [] },
+          dataQuality: { overallStatus: 'HEALTHY', source: 'DB_AUDIT', pendingMigration: false, stocksAudited: 1, healthyCount: 1, warningCount: 0, criticalCount: 0, checkedAt: '2026-07-12T10:00:00.000Z' },
+          freshness: { fundamentals: { status: 'CURRENT' }, news: { status: 'CURRENT' } },
+          ingestion: { recentLogsCount: 1, failedJobsCount: 0, recentLogs: [] },
+          intelligence: { scoringVersion: 'contextual-v2', retrieval: { totalQueries: 3, errorCount: 0 }, llmAdapter: { mode: 'DETERMINISTIC_EVIDENCE_ONLY' } },
+          assistant: {
+            status: 'OPERATIONAL',
+            llmAdapter: { mode: 'DETERMINISTIC_EVIDENCE_ONLY' },
+            telemetry: { totalRequests: 2, avgLatencyMs: 16 },
+            storage: { conversationsCount: assistantStore.conversations.length },
+          },
+        },
+      }),
+    });
+  });
+
+  await page.route('**/api/monitoring/quality*', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        success: true,
+        data: { overallStatus: 'HEALTHY', pendingMigration: false, stocksAudited: 1, healthyCount: 1, warningCount: 0, criticalCount: 0, reports: [] },
+      }),
+    });
+  });
+
+  await page.route('**/api/monitoring/drift*', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        success: true,
+        data: { monitoringStatus: 'ACTIVE', baselineSource: 'PRE_QUARANTINE_TRAINING', pendingMigration: false, perStockSummary: [], perModelSummary: [] },
+      }),
+    });
+  });
+
+  await page.route('**/api/monitoring/ingestion*', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: true, data: { ingestionLogs: [], failedJobsCount: 0 } }),
+    });
+  });
+
+  await page.route('**/api/monitoring/retrieval*', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: true, data: { retrieval: { totalQueries: 3, errorCount: 0 } } }),
+    });
+  });
 }
 
 /**

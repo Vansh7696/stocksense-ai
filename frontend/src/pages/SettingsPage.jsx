@@ -706,6 +706,29 @@ export default function SettingsPage() {
             </div>
           )}
 
+          {monitoringSummary?.assistant && (
+            <div className="p-3 rounded-lg bg-slate-900/60 border border-fintech-border/70 flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+              <div className="flex items-center gap-2">
+                <span className="text-slate-400">AI RESEARCH ASSISTANT:</span>
+                <Badge
+                  variant={monitoringSummary.assistant.status === 'OPERATIONAL' ? 'bullish' : 'warning'}
+                  size="xs"
+                  mono
+                >
+                  {monitoringSummary.assistant.status}
+                </Badge>
+                <span className="text-slate-300">
+                  Mode: {monitoringSummary.assistant.llmAdapter?.mode || 'DETERMINISTIC'}
+                </span>
+              </div>
+              <div className="text-slate-400">
+                Requests: {monitoringSummary.assistant.telemetry?.totalRequests ?? 0} • Avg Latency:{' '}
+                {monitoringSummary.assistant.telemetry?.avgLatencyMs ?? 0}ms • Conversations:{' '}
+                {monitoringSummary.assistant.storage?.conversationsCount ?? 0}
+              </div>
+            </div>
+          )}
+
           {Array.isArray(driftData?.empiricalReport?.perStockSummary) &&
             driftData.empiricalReport.perStockSummary.length > 0 && (
               <div className="space-y-2">

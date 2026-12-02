@@ -7,6 +7,7 @@ import {
   ExternalLink,
   AlertTriangle,
   ArrowUpRight,
+  BotMessageSquare,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { getNewsFeedApi, searchNewsApi, syncNewsFeedsApi } from '../services/api';
@@ -137,6 +138,17 @@ export default function NewsPage() {
         </div>
 
         <div className="flex items-center gap-2">
+          <Link
+            to={
+              symbol.trim()
+                ? `/assistant?symbol=${encodeURIComponent(symbol.trim().toUpperCase())}&prompt=${encodeURIComponent(`Summarize recent verified news and contextual sentiment for ${symbol.trim().toUpperCase()}.`)}&autoSend=1`
+                : '/assistant'
+            }
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600/15 hover:bg-blue-600/25 border border-blue-500/35 text-xs font-mono text-blue-300 transition-colors"
+          >
+            <BotMessageSquare className="w-3.5 h-3.5" />
+            <span>Ask AI</span>
+          </Link>
           {isAdmin && (
             <Button variant="primary" size="sm" onClick={handleSyncFeeds} disabled={syncing}>
               <RefreshCw className={`w-4 h-4 mr-1.5 ${syncing ? 'animate-spin' : ''}`} />
@@ -276,7 +288,7 @@ export default function NewsPage() {
                 <p className="text-xs text-slate-300 leading-relaxed">{article.summary}</p>
               )}
 
-              <div className="pt-1">
+              <div className="pt-1 flex flex-wrap items-center justify-between gap-2">
                 {getSafeHttpUrl(article.url) ? (
                   <a
                     href={getSafeHttpUrl(article.url)}
@@ -288,6 +300,15 @@ export default function NewsPage() {
                   </a>
                 ) : (
                   <span className="text-xs font-mono text-slate-500">External URL unavailable</span>
+                )}
+                {article.symbol && (
+                  <Link
+                    to={`/assistant?symbol=${encodeURIComponent(article.symbol)}&prompt=${encodeURIComponent(`Analyze this headline and contextual sentiment for ${article.symbol}: ${article.title}`)}&autoSend=1`}
+                    className="inline-flex items-center gap-1 text-xs font-mono text-blue-400 hover:text-blue-300"
+                  >
+                    <BotMessageSquare className="w-3 h-3" />
+                    <span>Discuss with AI</span>
+                  </Link>
                 )}
               </div>
             </Card>

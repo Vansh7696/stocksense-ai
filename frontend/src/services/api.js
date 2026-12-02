@@ -496,4 +496,39 @@ export async function recomputeContextualSentimentApi(payload = {}) {
   return api.post('/admin/news/recompute-sentiment', payload);
 }
 
+// -------------------------------------------------------------
+// Phase 3 Milestone 3 & 4: AI Financial Research Assistant
+// -------------------------------------------------------------
+
+export async function createAssistantConversationApi(payload = {}) {
+  return api.post('/assistant/conversations', payload);
+}
+
+export async function listAssistantConversationsApi(params = {}, options = {}) {
+  return api.get('/assistant/conversations', { params, ...options });
+}
+
+export async function getAssistantConversationByIdApi(id, params = {}, options = {}) {
+  return api.get(`/assistant/conversations/${encodeURIComponent(id)}`, { params, ...options });
+}
+
+export async function updateAssistantConversationApi(id, payload = {}) {
+  return api.patch(`/assistant/conversations/${encodeURIComponent(id)}`, payload);
+}
+
+export async function deleteAssistantConversationApi(id) {
+  return api.delete(`/assistant/conversations/${encodeURIComponent(id)}`);
+}
+
+export async function sendAssistantMessageApi(id, payload = {}, options = {}) {
+  return api.post(`/assistant/conversations/${encodeURIComponent(id)}/messages`, payload, {
+    timeout: 30000,
+    ...options,
+  });
+}
+
+export async function getAssistantMonitoringApi() {
+  return api.get('/monitoring/assistant');
+}
+
 export default api;
