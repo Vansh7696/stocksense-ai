@@ -10,7 +10,18 @@ import prisma from '../config/prisma.js';
 import redisClient, { isRedisReady } from '../config/redis.js';
 import mlClientService from './mlClient.service.js';
 import cacheService from './cache.service.js';
+import { isMissingSchemaError } from './monitoring/prismaSchemaGuard.js';
 import logger from '../utils/logger.js';
+
+const NEWS_STALE_HOURS = Number(process.env.NEWS_STALE_HOURS || 48);
+
+const TRUSTED_SOURCE_WEIGHTS = [
+  { pattern: /reuters|nseindia|bseindia|sebi\.gov/i, weight: 0.95 },
+  { pattern: /economictimes|livemint|business-standard|moneycontrol|financialexpress|ndtvprofit/i, weight: 0.85 },
+  { pattern: /bloomberg|cnbctv18|thehindubusinessline/i, weight: 0.85 },
+];
+
+const LEGAL_SUFFIX_REGEX = /\b(limited|ltd|india|industries|corporation|corp|enterprises|bank)\b/gi;
 
 function escapeRegExp(str) {
   return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -96,6 +107,101 @@ export function parseRssOrAtomXml(xmlString, defaultSource = 'Financial RSS') {
   return articles;
 }
 
+export function resolveSourceReliability(source = '', url = '') {
+  const haystack = `${source} ${url}`;
+  for (const entry of TRUSTED_SOURCE_WEIGHTS) {
+    if (entry.pattern.test(haystack)) {
+      return entry.weight;
+    }
+  }
+  return 0.60;
+}
+
+/**
+ * Builds normalized stock & company alias descriptors for accurate association
+ * beyond uppercase ticker strings (e.g. "HDFC Bank" -> HDFCBANK).
+ */
+export function buildStockAliasIndex(activeStocks = []) {
+  return activeStocks.map((s) => {
+    const sym = String(s.symbol || '').toUpperCase().trim();
+    const fullCompany = String(s.companyName || '').trim();
+    const cleanedCore = fullCompany
+      .replace(LEGAL_SUFFIX_REGEX, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    const aliases = new Set();
+    if (fullCompany.length >= 4) aliases.add(fullCompany.toLowerCase());
+    if (cleanedCore.length >= 4) aliases.add(cleanedCore.toLowerCase());
+    // Common short bank / tech aliases derived strictly from stored company name + symbol
+    if (sym === 'HDFCBANK') aliases.add('hdfc bank');
+    if (sym === 'ICICIBANK') aliases.add('icici bank');
+    if (sym === 'TCS') aliases.add('tata consultancy');
+
+    return {
+      id: s.id,
+      symbol: sym,
+      aliases: Array.from(aliases),
+    };
+  });
+}
+
+/**
+ * Associates an article with a canonical stock via symbol or company aliases and scores relevance (0..1).
+ */
+export function associateArticleAndScoreRelevance(article, aliasIndex = [], explicitStockIdMap = new Map()) {
+  const titleUpper = String(article.title || '').toUpperCase();
+  const titleLower = titleUpper.toLowerCase();
+  const summaryUpper = String(article.summary || '').toUpperCase();
+  const summaryLower = summaryUpper.toLowerCase();
+
+  let matchedSymbol = article.symbol ? String(article.symbol).toUpperCase().trim() : null;
+  let matchedStockId = article.stockId || (matchedSymbol ? explicitStockIdMap.get(matchedSymbol) || null : null);
+  const matchedTerms = [];
+  let bestScore = matchedSymbol ? 0.50 : 0.0;
+
+  for (const entry of aliasIndex) {
+    const tickerRegex = entry.symbol.length >= 3 ? new RegExp(`\\b${escapeRegExp(entry.symbol)}\\b`) : null;
+    const titleTickerHit = tickerRegex ? tickerRegex.test(titleUpper) : false;
+    const summaryTickerHit = tickerRegex ? tickerRegex.test(summaryUpper) : false;
+    const titleAliasHit = entry.aliases.find((a) => titleLower.includes(a)) || null;
+    const summaryAliasHit = entry.aliases.find((a) => summaryLower.includes(a)) || null;
+
+    let score = 0;
+    const terms = [];
+    if (titleTickerHit) {
+      score += 0.55;
+      terms.push(entry.symbol);
+    }
+    if (titleAliasHit) {
+      score += 0.45;
+      terms.push(titleAliasHit);
+    }
+    if (summaryTickerHit || summaryAliasHit) {
+      score += 0.25;
+      if (summaryAliasHit && !terms.includes(summaryAliasHit)) terms.push(summaryAliasHit);
+      if (summaryTickerHit && !terms.includes(entry.symbol)) terms.push(entry.symbol);
+    }
+    if (terms.length >= 2) score += 0.10;
+    score = Math.min(1.0, Number(score.toFixed(4)));
+
+    if (score > bestScore && (!matchedSymbol || matchedSymbol === entry.symbol)) {
+      bestScore = score;
+      matchedSymbol = entry.symbol;
+      matchedStockId = entry.id;
+      matchedTerms.splice(0, matchedTerms.length, ...terms);
+    }
+  }
+
+  return {
+    stockId: matchedStockId,
+    symbol: matchedSymbol,
+    relevanceScore: Number(Math.min(1.0, Math.max(0.1, bestScore || 0.2)).toFixed(4)),
+    matchedTerms: matchedTerms.length > 0 ? matchedTerms : (matchedSymbol ? [matchedSymbol] : []),
+    sourceReliability: resolveSourceReliability(article.source, article.url),
+  };
+}
+
 export function formatNewsArticle(row) {
   if (!row) return null;
   return {
@@ -108,8 +214,11 @@ export function formatNewsArticle(row) {
     source: row.source,
     url: row.url,
     publishedAt: new Date(row.publishedAt).toISOString(),
-    sentimentPolarity: row.sentimentPolarity !== null ? Number(row.sentimentPolarity) : null,
+    sentimentPolarity: row.sentimentPolarity !== null && row.sentimentPolarity !== undefined ? Number(row.sentimentPolarity) : null,
     sentimentLabel: row.sentimentLabel || null,
+    relevanceScore: row.relevanceScore !== null && row.relevanceScore !== undefined ? Number(row.relevanceScore) : null,
+    matchedTerms: row.matchedTerms || null,
+    sourceReliability: row.sourceReliability !== null && row.sourceReliability !== undefined ? Number(row.sourceReliability) : null,
     fetchedAt: new Date(row.fetchedAt).toISOString(),
   };
 }
@@ -175,30 +284,40 @@ export async function ingestArticles(rawArticles = [], { correlationId } = {}) {
     };
   }
 
-  // Resolve symbol -> stockId links where missing (unescaped symbols safely escaped)
-  const activeStocks = await prisma.stock.findMany({
-    where: { isActive: true },
-    select: { id: true, symbol: true },
-    take: 2500,
+  // Resolve symbol & company alias -> stockId links + relevance & source reliability scoring.
+  // Order NSE / non-numeric canonical equity tickers ahead of BSE numeric scrip codes.
+  const rawActiveStocks = await prisma.stock.findMany({
+    where: { isActive: true, instrumentType: 'EQUITY' },
+    orderBy: [{ exchange: { code: 'desc' } }, { symbol: 'asc' }],
+    select: {
+      id: true,
+      symbol: true,
+      companyName: true,
+      exchange: { select: { code: true } },
+    },
+    take: 6000,
+  });
+  const activeStocks = [...rawActiveStocks].sort((a, b) => {
+    const aNse = a.exchange?.code === 'NSE' ? 0 : 1;
+    const bNse = b.exchange?.code === 'NSE' ? 0 : 1;
+    if (aNse !== bNse) return aNse - bNse;
+    const aNum = /^\d+$/.test(a.symbol) ? 1 : 0;
+    const bNum = /^\d+$/.test(b.symbol) ? 1 : 0;
+    return aNum - bNum;
   });
   const symbolToId = new Map();
   for (const s of activeStocks) {
     if (!symbolToId.has(s.symbol)) symbolToId.set(s.symbol, s.id);
   }
+  const aliasIndex = buildStockAliasIndex(activeStocks);
 
   for (const item of fresh) {
-    if (!item.stockId && item.symbol && symbolToId.has(item.symbol)) {
-      item.stockId = symbolToId.get(item.symbol);
-    } else if (!item.symbol) {
-      const upperTitle = item.title.toUpperCase();
-      for (const [sym, sId] of symbolToId.entries()) {
-        if (sym.length >= 3 && new RegExp(`\\b${escapeRegExp(sym)}\\b`).test(upperTitle)) {
-          item.symbol = sym;
-          item.stockId = sId;
-          break;
-        }
-      }
-    }
+    const assoc = associateArticleAndScoreRelevance(item, aliasIndex, symbolToId);
+    item.stockId = assoc.stockId;
+    item.symbol = assoc.symbol;
+    item.relevanceScore = assoc.relevanceScore;
+    item.matchedTerms = assoc.matchedTerms;
+    item.sourceReliability = assoc.sourceReliability;
   }
 
   // Best-effort ML sentiment scoring for articles missing precomputed sentiment
@@ -228,10 +347,24 @@ export async function ingestArticles(rawArticles = [], { correlationId } = {}) {
     }
   }
 
-  const created = await prisma.newsArticle.createMany({
-    data: fresh,
-    skipDuplicates: true,
-  });
+  let created;
+  try {
+    created = await prisma.newsArticle.createMany({
+      data: fresh,
+      skipDuplicates: true,
+    });
+  } catch (err) {
+    if (isMissingSchemaError(err)) {
+      // Fallback safely before Milestone 1 migration is applied to stocksense_db
+      const legacyRows = fresh.map(({ relevanceScore: _r, matchedTerms: _m, sourceReliability: _s, ...rest }) => rest);
+      created = await prisma.newsArticle.createMany({
+        data: legacyRows,
+        skipDuplicates: true,
+      });
+    } else {
+      throw err;
+    }
+  }
 
   if (created.count > 0) {
     await cacheService
@@ -285,27 +418,53 @@ export async function syncConfiguredNewsFeeds({
     }
   }
 
+  const startTime = Date.now();
   const allParsed = [];
+  const feedErrors = [];
   for (const url of configuredList) {
-    try {
-      const resp = await httpClient.get(url, {
-        timeout: FEED_FETCH_TIMEOUT_MS,
-        headers: { 'User-Agent': 'StockSenseAI/1.0 NewsReader' },
-      });
-      const host = (() => {
-        try {
-          return new URL(url).hostname;
-        } catch {
-          return 'RSS Feed';
-        }
-      })();
-      allParsed.push(...parseRssOrAtomXml(String(resp?.data || ''), host));
-    } catch (err) {
-      logger.warn('RSS feed fetch failed:', { url, error: err.message });
+    let lastErr = null;
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        const resp = await httpClient.get(url, {
+          timeout: FEED_FETCH_TIMEOUT_MS,
+          headers: { 'User-Agent': 'StockSenseAI/1.0 NewsReader' },
+        });
+        const host = (() => {
+          try {
+            return new URL(url).hostname;
+          } catch {
+            return 'RSS Feed';
+          }
+        })();
+        allParsed.push(...parseRssOrAtomXml(String(resp?.data || ''), host));
+        lastErr = null;
+        break;
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+    if (lastErr) {
+      feedErrors.push({ url, error: lastErr.message });
+      logger.warn('RSS feed fetch failed:', { url, error: lastErr.message });
     }
   }
 
   const result = await ingestArticles(allParsed, { correlationId });
+  const syncStatus =
+    feedErrors.length === configuredList.length && allParsed.length === 0
+      ? 'FAILED'
+      : (feedErrors.length > 0 ? 'PARTIAL' : 'SUCCESS');
+
+  await prisma.dataSourceLog.create({
+    data: {
+      provider: 'RSS_FEEDS',
+      operation: 'SYNC_NEWS',
+      status: syncStatus,
+      recordsProcessed: result.insertedCount,
+      errorMessage: feedErrors.length > 0 ? JSON.stringify({ feedErrors }) : null,
+      executionTimeMs: Date.now() - startTime,
+    },
+  }).catch(() => {});
 
   if (isRedisReady()) {
     await redisClient.setex(NEWS_SYNC_COOLDOWN_KEY, NEWS_SYNC_COOLDOWN_SECONDS, '1').catch(() => {});
@@ -313,7 +472,11 @@ export async function syncConfiguredNewsFeeds({
 
   return {
     configured: true,
-    status: allParsed.length > 0 ? 'SYNCED' : 'NO_ITEMS',
+    status: syncStatus === 'FAILED' ? 'FAILED' : (allParsed.length > 0 ? 'SYNCED' : 'NO_ITEMS'),
+    syncStatus,
+    feedCount: configuredList.length,
+    failedFeedsCount: feedErrors.length,
+    feedErrors,
     fetchedCount: allParsed.length,
     insertedCount: result.insertedCount,
     skippedDuplicates: result.skippedDuplicates,
@@ -339,14 +502,41 @@ export async function listNewsArticles({
     where.sentimentLabel = String(sentimentLabel).toUpperCase();
   }
 
-  const rows = await prisma.newsArticle.findMany({
-    where,
-    orderBy: { publishedAt: 'desc' },
-    take: safeLimit,
-    include: {
-      stock: { select: { id: true, symbol: true, companyName: true } },
-    },
-  });
+  let rows;
+  try {
+    rows = await prisma.newsArticle.findMany({
+      where,
+      orderBy: { publishedAt: 'desc' },
+      take: safeLimit,
+      include: {
+        stock: { select: { id: true, symbol: true, companyName: true } },
+      },
+    });
+  } catch (err) {
+    if (isMissingSchemaError(err)) {
+      rows = await prisma.newsArticle.findMany({
+        where,
+        orderBy: { publishedAt: 'desc' },
+        take: safeLimit,
+        select: {
+          id: true,
+          stockId: true,
+          symbol: true,
+          title: true,
+          summary: true,
+          source: true,
+          url: true,
+          publishedAt: true,
+          sentimentPolarity: true,
+          sentimentLabel: true,
+          fetchedAt: true,
+          stock: { select: { id: true, symbol: true, companyName: true } },
+        },
+      });
+    } else {
+      throw err;
+    }
+  }
 
   const articles = rows.map(formatNewsArticle);
   const hasData = articles.length > 0;
@@ -388,12 +578,63 @@ export async function getPersistedHeadlinesForStock(stockId, symbol, limit = 15)
   }));
 }
 
+export async function getNewsFreshnessSummary(prismaClient = prisma, referenceNow = new Date()) {
+  const configured = String(process.env.NEWS_RSS_FEED_URLS || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean).length > 0;
+
+  const [totalArticles, latestArticle, distinctStocks, latestSyncLog] = await Promise.all([
+    prismaClient.newsArticle.count(),
+    prismaClient.newsArticle.findFirst({
+      orderBy: [{ publishedAt: 'desc' }, { fetchedAt: 'desc' }],
+      select: { publishedAt: true, fetchedAt: true, source: true },
+    }),
+    prismaClient.newsArticle.groupBy({
+      by: ['symbol'],
+      where: { symbol: { not: null } },
+    }),
+    prismaClient.dataSourceLog.findFirst({
+      where: { operation: 'SYNC_NEWS' },
+      orderBy: { createdAt: 'desc' },
+    }),
+  ]);
+
+  let status;
+  let ageHours = null;
+  if (totalArticles === 0) {
+    status = configured ? 'UNAVAILABLE' : 'UNCONFIGURED';
+  } else {
+    const refMs = new Date(latestArticle.fetchedAt || latestArticle.publishedAt).getTime();
+    ageHours = Number(((referenceNow.getTime() - refMs) / 3600000).toFixed(2));
+    status = ageHours > NEWS_STALE_HOURS ? 'STALE' : 'CURRENT';
+  }
+
+  return {
+    configured,
+    status,
+    totalArticles,
+    linkedSymbolsCount: Array.isArray(distinctStocks) ? distinctStocks.length : 0,
+    latestPublishedAt: latestArticle?.publishedAt ? new Date(latestArticle.publishedAt).toISOString() : null,
+    latestFetchedAt: latestArticle?.fetchedAt ? new Date(latestArticle.fetchedAt).toISOString() : null,
+    latestSource: latestArticle?.source || null,
+    ageHours,
+    lastSyncStatus: latestSyncLog?.status || null,
+    lastSyncAt: latestSyncLog?.createdAt ? new Date(latestSyncLog.createdAt).toISOString() : null,
+    lastSyncError: latestSyncLog?.status === 'FAILED' || latestSyncLog?.status === 'PARTIAL' ? latestSyncLog.errorMessage : null,
+  };
+}
+
 export default {
   computeArticleHash,
   parseRssOrAtomXml,
+  buildStockAliasIndex,
+  associateArticleAndScoreRelevance,
+  resolveSourceReliability,
   formatNewsArticle,
   ingestArticles,
   syncConfiguredNewsFeeds,
   listNewsArticles,
   getPersistedHeadlinesForStock,
+  getNewsFreshnessSummary,
 };

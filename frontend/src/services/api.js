@@ -440,4 +440,40 @@ export async function markAllNotificationsReadApi() {
   return api.post('/alerts/notifications/read-all');
 }
 
+// -------------------------------------------------------------
+// Phase 3 Milestone 1: Data Intelligence, Quality & Drift Monitoring
+// -------------------------------------------------------------
+
+export async function getMonitoringSummaryApi() {
+  return api.get('/monitoring/summary');
+}
+
+export async function getDriftReportApi(params = {}) {
+  return api.get('/monitoring/drift', { params });
+}
+
+export async function getDataQualityReportApi(params = {}) {
+  return api.get('/monitoring/quality', { params });
+}
+
+export async function getMonitoringIngestionApi(params = {}) {
+  return api.get('/monitoring/ingestion', { params });
+}
+
+export async function runDriftEvaluationApi(payload = {}) {
+  return api.post('/admin/monitoring/drift/evaluate', payload);
+}
+
+export async function runDataQualityAuditApi(payload = {}) {
+  return api.post('/admin/monitoring/quality/run', payload);
+}
+
+export async function getAdminIngestionTelemetryApi(params = {}) {
+  return api.get('/admin/monitoring/ingestion', { params });
+}
+
+export async function syncFundamentalsApi(force = false) {
+  return api.post('/admin/fundamentals/sync', { force });
+}
+
 export default api;

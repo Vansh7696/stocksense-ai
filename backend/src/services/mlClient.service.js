@@ -360,6 +360,42 @@ export class MLServiceClient {
   }
 
   /**
+   * Invokes Python FastAPI endpoint POST /api/monitoring/drift/analyze
+   */
+  async analyzeFeatureDrift(payload, options = {}) {
+    const response = await this._request({
+      method: 'POST',
+      path: '/api/monitoring/drift/analyze',
+      data: payload,
+      timeout: options.timeout || Math.max(this.timeout, 10000),
+      correlationId: options.correlationId,
+      httpErrorPrefix: 'ML drift analysis error',
+      httpErrorCode: 'ML_DRIFT_ANALYSIS_ERROR',
+      unavailableMessage: `ML monitoring service is unavailable at ${this.baseUrl}.`,
+      communicationLabel: 'ML monitoring service',
+    });
+    return response.data;
+  }
+
+  /**
+   * Invokes Python FastAPI endpoint POST /api/monitoring/drift/calibrate
+   */
+  async calibrateDriftBaselines(payload, options = {}) {
+    const response = await this._request({
+      method: 'POST',
+      path: '/api/monitoring/drift/calibrate',
+      data: payload,
+      timeout: options.timeout || Math.max(this.timeout, 10000),
+      correlationId: options.correlationId,
+      httpErrorPrefix: 'ML drift calibration error',
+      httpErrorCode: 'ML_DRIFT_CALIBRATION_ERROR',
+      unavailableMessage: `ML monitoring service is unavailable at ${this.baseUrl}.`,
+      communicationLabel: 'ML monitoring service',
+    });
+    return response.data;
+  }
+
+  /**
    * Invokes Python FastAPI endpoint POST /api/patterns/analyze
    */
   async analyzeTechnicalPatterns(candles, symbol = 'UNKNOWN', options = {}) {

@@ -116,6 +116,8 @@ model Stock {
   corporateActions   CorporateAction[]
   newsArticles       NewsArticle[]
   alertNotifications AlertNotification[]
+  featureDriftRecords FeatureDriftRecord[]
+  dataQualityReports  DataQualityReport[]
 
   @@unique([exchangeId, symbol, segment])
   @@index([symbol])
@@ -359,6 +361,9 @@ model NewsArticle {
   publishedAt       DateTime @db.Timestamptz(3)
   sentimentPolarity Decimal? @db.Decimal(6, 4)
   sentimentLabel    String?  @db.VarChar(16)
+  relevanceScore    Decimal? @db.Decimal(5, 4)
+  matchedTerms      Json?
+  sourceReliability Decimal? @db.Decimal(5, 4)
   fetchedAt         DateTime @default(now()) @db.Timestamptz(3)
 
   stock             Stock?   @relation(fields: [stockId], references: [id], onDelete: SetNull)
@@ -395,4 +400,72 @@ model AlertNotification {
   @@index([userId, readAt, createdAt(sort: Desc)])
   @@index([alertId, createdAt(sort: Desc)])
   @@map("alert_notifications")
+}
+
+// -------------------------------------------------------------
+// 12. Phase 3 Milestone 1 — Data Intelligence & Drift Telemetry
+// -------------------------------------------------------------
+model FeatureDriftRecord {
+  id                String   @id @default(uuid())
+  stockId           String?
+  symbol            String   @db.VarChar(32)
+  modelId           String?  @db.VarChar(128)
+  horizon           Int?
+  featureName       String   @db.VarChar(64)
+  featureType       String   @db.VarChar(32)
+  statisticalMethod String   @db.VarChar(32)
+  psi               Decimal  @db.Decimal(8, 4)
+  ksStatistic       Decimal? @db.Decimal(8, 4)
+  ksPValue          Decimal? @db.Decimal(8, 6)
+  wassersteinDist   Decimal? @db.Decimal(12, 6)
+  missingRatio      Decimal  @db.Decimal(6, 4)
+  outOfBoundsRatio  Decimal  @db.Decimal(6, 4)
+  baselineMean      Decimal? @db.Decimal(14, 6)
+  currentMean       Decimal? @db.Decimal(14, 6)
+  baselineStd       Decimal? @db.Decimal(14, 6)
+  currentStd        Decimal? @db.Decimal(14, 6)
+  baselineCount     Int
+  currentCount      Int
+  warningThreshold  Decimal  @db.Decimal(6, 4)
+  criticalThreshold Decimal  @db.Decimal(6, 4)
+  severity          String   @db.VarChar(16) // "NORMAL", "WARNING", "CRITICAL"
+  driftStatus       String   @db.VarChar(32) // "STABLE", "MODERATE_DRIFT", "SIGNIFICANT_DRIFT"
+  windowStart       DateTime @db.Timestamptz(3)
+  windowEnd         DateTime @db.Timestamptz(3)
+  detectedAt        DateTime @default(now()) @db.Timestamptz(3)
+
+  stock             Stock?   @relation(fields: [stockId], references: [id], onDelete: SetNull)
+
+  @@index([symbol, featureName, detectedAt(sort: Desc)])
+  @@index([modelId, detectedAt(sort: Desc)])
+  @@index([severity, detectedAt(sort: Desc)])
+  @@index([stockId, detectedAt(sort: Desc)])
+  @@map("feature_drift_records")
+}
+
+model DataQualityReport {
+  id                    String   @id @default(uuid())
+  stockId               String?
+  symbol                String   @db.VarChar(32)
+  exchange              String   @db.VarChar(16)
+  interval              String   @db.VarChar(8)
+  overallStatus         String   @db.VarChar(16) // "HEALTHY", "WARNING", "CRITICAL"
+  barsChecked           Int      @default(0)
+  missingSessionsCount  Int      @default(0)
+  duplicateCandlesCount Int      @default(0)
+  invalidOhlcCount      Int      @default(0)
+  negativeVolumeCount   Int      @default(0)
+  priceSpikeCount       Int      @default(0)
+  outOfOrderCount       Int      @default(0)
+  latestCandleDate      String?  @db.VarChar(16)
+  isStale               Boolean  @default(false)
+  anomalies             Json
+  checkedAt             DateTime @default(now()) @db.Timestamptz(3)
+
+  stock                 Stock?   @relation(fields: [stockId], references: [id], onDelete: SetNull)
+
+  @@index([symbol, interval, checkedAt(sort: Desc)])
+  @@index([overallStatus, checkedAt(sort: Desc)])
+  @@index([stockId, checkedAt(sort: Desc)])
+  @@map("data_quality_reports")
 }

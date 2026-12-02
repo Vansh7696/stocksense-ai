@@ -18,6 +18,7 @@ import alertRoutes from './routes/alert.routes.js';
 import recommendationRoutes from './routes/recommendation.routes.js';
 import backtestRoutes from './routes/backtest.routes.js';
 import newsRoutes from './routes/news.routes.js';
+import monitoringRoutes from './routes/monitoring.routes.js';
 import { errorHandler, AppError } from './middleware/errorHandler.js';
 import { getWhitelistedOrigins } from './middleware/csrf.js';
 import { bigIntJsonReplacer } from './utils/json.js';
@@ -98,6 +99,9 @@ app.use('/api/backtesting', backtestRoutes);
 
 // Financial news feed & ingestion endpoints
 app.use('/api/news', newsRoutes);
+
+// Data intelligence & drift monitoring endpoints (protected by requireAuth)
+app.use('/api/monitoring', monitoringRoutes);
 
 // Root route
 app.get('/', (req, res) => {

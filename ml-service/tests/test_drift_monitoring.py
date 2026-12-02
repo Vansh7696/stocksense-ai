@@ -141,3 +141,93 @@ class TestMonitoringEndpoints:
         assert "ml_feature_drift_psi" in content
         assert "ml_feature_drift_status" in content
         assert "ml_feature_missing_ratio" in content
+
+    def test_empirical_baseline_calibration_discrete_ordinal_and_custom_thresholds(self, client: TestClient):
+        np.random.seed(7)
+        train_rsi = np.random.normal(52.0, 8.0, 60).tolist()
+        train_trend = ([0.0] * 30 + [1.0] * 20 + [-1.0] * 10)
+        cal_res = client.post(
+            "/api/monitoring/drift/calibrate",
+            json={
+                "source": "EMPIRICAL_TEST_TRAIN",
+                "features": {"rsi_14": train_rsi, "trend_alignment": train_trend},
+            },
+        )
+        assert cal_res.status_code == 200
+        cal_data = cal_res.json()["data"]
+        assert cal_data["calibrated_count"] == 2
+        assert cal_data["baseline_source"] == "EMPIRICAL_TEST_TRAIN"
+
+        # Per-request empirical baseline + custom thresholds + discrete ordinal feature test
+        eval_res = client.post(
+            "/api/monitoring/drift/analyze",
+            json={
+                "baseline_features": {
+                    "rsi_14": train_rsi,
+                    "trend_alignment": train_trend,
+                },
+                "features": {
+                    "rsi_14": np.random.normal(68.0, 9.0, 40).tolist(),
+                    "trend_alignment": ([-1.0] * 25 + [0.0] * 10 + [1.0] * 5),
+                },
+                "thresholds": {
+                    "warning_psi": 0.08,
+                    "critical_psi": 0.20,
+                    "ks_alpha": 0.05,
+                },
+            },
+        )
+        assert eval_res.status_code == 200
+        body = eval_res.json()["data"]
+        assert body["baseline_source"] == "EMPIRICAL_PER_REQUEST"
+        assert body["overall_severity"] in ("WARNING", "CRITICAL")
+        rsi_detail = body["feature_details"]["rsi_14"]
+        assert rsi_detail["statistical_method"] == "QUANTILE_PSI_AND_KS"
+        assert rsi_detail["feature_type"] == "BOUNDED_OSCILLATOR"
+        assert rsi_detail["wasserstein_distance"] > 5.0
+        trend_detail = body["feature_details"]["trend_alignment"]
+        assert trend_detail["statistical_method"] == "CATEGORICAL_PSI_AND_CHI2"
+        assert trend_detail["feature_type"] == "DISCRETE_ORDINAL"
+        assert "advisory" in trend_detail
+
+        status_res = client.get("/api/monitoring/drift/status")
+        assert status_res.status_code == 200
+        assert status_res.json()["baseline_source"] == "EMPIRICAL_TEST_TRAIN"
+
+    def test_missing_features_insufficient_samples_and_synthetic_baseline_guard(self, client: TestClient):
+        fresh_monitor = FeatureDriftMonitor()
+        guarded = fresh_monitor.analyze_batch(
+            {
+                "rsi_14": [],
+                "atr_pct": [np.nan, np.nan, np.nan],
+                "return_1d": [0.01, -0.02, 0.005],
+                "volatility_20d": [0.01 + i * 0.001 for i in range(15)],
+            },
+            require_empirical_baseline=True,
+        )
+        details = guarded["feature_details"]
+        assert details["rsi_14"]["status"] == "MISSING_FEATURE"
+        assert details["rsi_14"]["psi"] is None
+        assert details["rsi_14"]["severity"] == "CRITICAL"
+        assert details["atr_pct"]["status"] == "MISSING_FEATURE"
+        assert details["atr_pct"]["psi"] is None
+        assert details["return_1d"]["status"] == "UNAVAILABLE_EMPIRICAL_BASELINE"
+        assert details["return_1d"]["psi"] is None
+        assert details["volatility_20d"]["status"] == "UNAVAILABLE_EMPIRICAL_BASELINE"
+        assert details["volatility_20d"]["psi"] is None
+
+        # Insufficient sample (<10) with explicit empirical baseline must report INSUFFICIENT_SAMPLE_SIZE & psi=None
+        small_res = fresh_monitor.analyze_feature(
+            "rsi_14",
+            [50.0, 52.0, 51.0],
+            baseline_override=[48.0 + i for i in range(25)],
+            require_empirical_baseline=True,
+        )
+        assert small_res["status"] == "INSUFFICIENT_SAMPLE_SIZE"
+        assert small_res["psi"] is None
+        assert small_res["sample_sufficient"] is False
+
+        # Prometheus metrics must still serialize cleanly when psi=None is recorded
+        metrics_res = client.get("/metrics")
+        assert metrics_res.status_code == 200
+        assert "ml_feature_drift_status" in metrics_res.text

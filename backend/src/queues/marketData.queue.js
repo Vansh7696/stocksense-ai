@@ -329,6 +329,18 @@ export async function triggerManualMarketSync(options = {}) {
 }
 
 /**
+ * Enqueues a non-OHLCV data-intelligence or feed-sync background job onto MarketDataQueue.
+ */
+export async function addMonitoringJob(jobName, payload = {}, options = {}) {
+  const allowed = ['sync-news-feeds', 'sync-fundamentals', 'evaluate-drift', 'audit-data-quality'];
+  if (!allowed.includes(jobName)) {
+    throw new Error(`Unsupported monitoring job type: ${jobName}`);
+  }
+  const queue = getMarketDataQueue();
+  return queue.add(jobName, payload, options);
+}
+
+/**
  * Builds the concrete processor for MarketDataWorker jobs.
  * Runs idempotent historical ingestion (preserving Redis distributed locking),
  * skips non-trading days safely when already current, fails loudly on partial/failed
@@ -341,6 +353,23 @@ export function buildMarketDataProcessor({
   nowProvider = () => new Date(),
 } = {}) {
   return async (job) => {
+    if (job?.name === 'sync-news-feeds') {
+      const { default: newsService } = await import('../services/news.service.js');
+      return newsService.syncConfiguredNewsFeeds(job.data || {});
+    }
+    if (job?.name === 'sync-fundamentals') {
+      const { default: fundamentalsService } = await import('../services/fundamentals.service.js');
+      return fundamentalsService.syncConfiguredFundamentals(job.data || {});
+    }
+    if (job?.name === 'evaluate-drift') {
+      const { default: featureDriftService } = await import('../services/monitoring/featureDrift.service.js');
+      return featureDriftService.evaluateStockFeatureDrift(job.data || {});
+    }
+    if (job?.name === 'audit-data-quality') {
+      const { default: dataQualityService } = await import('../services/monitoring/dataQuality.service.js');
+      return dataQualityService.runDataQualityAudit(job.data || {});
+    }
+
     const {
       symbol,
       symbols,
