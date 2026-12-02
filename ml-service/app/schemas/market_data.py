@@ -3,8 +3,9 @@ StockSense AI — ML Service Market Data Schemas
 Pydantic V2 models for OHLCV input, technical indicators, and engineered features.
 """
 
+import math
 from typing import List, Optional, Dict, Any, Union
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from datetime import datetime
 
 
@@ -19,18 +20,45 @@ class CandleInput(BaseModel):
     close: float = Field(..., description="Closing price")
     volume: float = Field(..., ge=0, description="Trading volume (shares/contracts)")
 
+    @field_validator("timestamp")
+    @classmethod
+    def validate_timestamp(cls, v: Union[datetime, str]) -> Union[datetime, str]:
+        if isinstance(v, str):
+            stripped = v.strip()
+            if not stripped:
+                raise ValueError("Candle timestamp string cannot be empty")
+            return stripped
+        return v
+
     @field_validator("open", "high", "low", "close")
     @classmethod
     def validate_positive_prices(cls, v: float, info) -> float:
-        if v < 0:
-            raise ValueError(f"Price field '{info.field_name}' must be non-negative (received {v})")
+        if not math.isfinite(v):
+            raise ValueError(f"Price field '{info.field_name}' must be finite (received {v})")
+        if v <= 0:
+            raise ValueError(f"Price field '{info.field_name}' must be strictly positive (received {v})")
         return float(v)
 
-    @field_validator("high")
+    @field_validator("volume")
     @classmethod
-    def validate_high_gte_low(cls, v: float, info) -> float:
-        # High validation is checked at record level if values are available
+    def validate_finite_volume(cls, v: float) -> float:
+        if not math.isfinite(v) or v < 0:
+            raise ValueError(f"Volume must be a finite non-negative number (received {v})")
         return float(v)
+
+    @model_validator(mode="after")
+    def validate_ohlc_relationships(self) -> "CandleInput":
+        if self.high < self.low:
+            raise ValueError(f"Invalid candle OHLC: high ({self.high}) must be >= low ({self.low})")
+        if self.high < self.open or self.high < self.close:
+            raise ValueError(
+                f"Invalid candle OHLC: high ({self.high}) must be >= open ({self.open}) and close ({self.close})"
+            )
+        if self.low > self.open or self.low > self.close:
+            raise ValueError(
+                f"Invalid candle OHLC: low ({self.low}) must be <= open ({self.open}) and close ({self.close})"
+            )
+        return self
 
 
 class IndicatorConfig(BaseModel):
@@ -48,6 +76,20 @@ class IndicatorConfig(BaseModel):
     atr_period: int = Field(default=14, ge=2, description="Average True Range period (Wilder's)")
     volatility_window: int = Field(default=20, ge=2, description="Rolling volatility window in trading days")
     volume_ma_period: int = Field(default=20, ge=2, description="Volume moving average period")
+
+    @model_validator(mode="after")
+    def validate_config_bounds(self) -> "IndicatorConfig":
+        if self.macd_fast >= self.macd_slow:
+            raise ValueError(
+                f"MACD fast period ({self.macd_fast}) must be less than slow period ({self.macd_slow})"
+            )
+        if any(p <= 0 for p in self.sma_periods):
+            raise ValueError("All SMA periods must be positive integers")
+        if any(p <= 0 for p in self.ema_periods):
+            raise ValueError("All EMA periods must be positive integers")
+        if not math.isfinite(self.bollinger_std) or self.bollinger_std <= 0:
+            raise ValueError("Bollinger Bands standard deviation multiplier must be finite and > 0")
+        return self
 
 
 class IndicatorComputeRequest(BaseModel):

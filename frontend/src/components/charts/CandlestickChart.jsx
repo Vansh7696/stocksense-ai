@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState, useMemo } from 'react';
 import { createChart, ColorType, CrosshairMode } from 'lightweight-charts';
-import { BarChart3, Loader2, Info } from 'lucide-react';
+import { BarChart3, Loader2, Info, TrendingUp, ArrowRight } from 'lucide-react';
 
 /**
  * Format Indian Rupee currency with 2 decimals
@@ -56,17 +56,33 @@ function formatCandleTime(unixSeconds, interval) {
  */
 export default function CandlestickChart({
   candles = [],
+  indicatorSeries = null,
   interval = '1D',
   loading = false,
   symbol = '',
   exchange = 'NSE',
   height = 460,
+  alternateListing = null,
+  onNavigateAlternate = null,
 }) {
   const chartContainerRef = useRef(null);
   const chartRef = useRef(null);
   const candleSeriesRef = useRef(null);
   const volumeSeriesRef = useRef(null);
+  const overlaySeriesRefs = useRef({});
   const latestCandleRef = useRef(null);
+
+  const [activeOverlays, setActiveOverlays] = useState({
+    sma20: true,
+    sma50: false,
+    sma200: false,
+    ema12: false,
+    bbands: false,
+  });
+
+  const toggleOverlay = (key) => {
+    setActiveOverlays((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
 
   // Active hover candle data for legend display (falls back to latest candle)
   const [legendData, setLegendData] = useState(null);
@@ -228,6 +244,14 @@ export default function CandlestickChart({
     chartRef.current = chart;
     candleSeriesRef.current = candleSeries;
     volumeSeriesRef.current = volumeSeries;
+    overlaySeriesRefs.current = {
+      sma20: chart.addLineSeries({ color: '#f59e0b', lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false, visible: false }),
+      sma50: chart.addLineSeries({ color: '#38bdf8', lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false, visible: false }),
+      sma200: chart.addLineSeries({ color: '#a855f7', lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false, visible: false }),
+      ema12: chart.addLineSeries({ color: '#10b981', lineWidth: 1.25, lineStyle: 2, priceLineVisible: false, lastValueVisible: false, visible: false }),
+      bbUpper: chart.addLineSeries({ color: 'rgba(99, 102, 241, 0.75)', lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false, visible: false }),
+      bbLower: chart.addLineSeries({ color: 'rgba(99, 102, 241, 0.75)', lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false, visible: false }),
+    };
 
     // Crosshair movement handler for interactive legend
     const handleCrosshairMove = (param) => {
@@ -277,10 +301,44 @@ export default function CandlestickChart({
       chartRef.current = null;
       candleSeriesRef.current = null;
       volumeSeriesRef.current = null;
+      overlaySeriesRefs.current = {};
     };
   }, [interval, height]); // Recreate chart if interval time visibility changes
 
-  // Synchronize candle and volume data to series
+  // Map backend indicator series aligned by timestamp for optional overlays
+  const overlayData = useMemo(() => {
+    const timestamps = indicatorSeries?.timestamps;
+    if (!Array.isArray(timestamps) || timestamps.length === 0) {
+      return null;
+    }
+
+    const buildLine = (values) => {
+      if (!Array.isArray(values)) return [];
+      const points = [];
+      let prevTime = null;
+      const limit = Math.min(timestamps.length, values.length);
+      for (let i = 0; i < limit; i++) {
+        const val = values[i];
+        if (val === null || val === undefined || Number.isNaN(Number(val))) continue;
+        const sec = Math.floor(new Date(timestamps[i]).getTime() / 1000);
+        if (Number.isNaN(sec) || (prevTime !== null && sec <= prevTime)) continue;
+        prevTime = sec;
+        points.push({ time: sec, value: Number(val) });
+      }
+      return points;
+    };
+
+    return {
+      sma20: buildLine(indicatorSeries?.sma?.sma_20),
+      sma50: buildLine(indicatorSeries?.sma?.sma_50),
+      sma200: buildLine(indicatorSeries?.sma?.sma_200),
+      ema12: buildLine(indicatorSeries?.ema?.ema_12),
+      bbUpper: buildLine(indicatorSeries?.bollinger_bands?.upper),
+      bbLower: buildLine(indicatorSeries?.bollinger_bands?.lower),
+    };
+  }, [indicatorSeries]);
+
+  // Synchronize candle, volume, and indicator overlay series
   useEffect(() => {
     if (!candleSeriesRef.current || !volumeSeriesRef.current || !chartRef.current) return;
 
@@ -293,6 +351,24 @@ export default function CandlestickChart({
       volumeSeriesRef.current.setData([]);
     }
   }, [sanitizedCandles, sanitizedVolume]);
+
+  useEffect(() => {
+    const refs = overlaySeriesRefs.current;
+    if (!refs.sma20) return;
+
+    const applyLine = (seriesObj, points, visible) => {
+      if (!seriesObj) return;
+      seriesObj.setData(visible && points ? points : []);
+      seriesObj.applyOptions({ visible: Boolean(visible && points && points.length > 0) });
+    };
+
+    applyLine(refs.sma20, overlayData?.sma20, activeOverlays.sma20);
+    applyLine(refs.sma50, overlayData?.sma50, activeOverlays.sma50);
+    applyLine(refs.sma200, overlayData?.sma200, activeOverlays.sma200);
+    applyLine(refs.ema12, overlayData?.ema12, activeOverlays.ema12);
+    applyLine(refs.bbUpper, overlayData?.bbUpper, activeOverlays.bbands);
+    applyLine(refs.bbLower, overlayData?.bbLower, activeOverlays.bbands);
+  }, [overlayData, activeOverlays]);
 
   const hasCandles = sanitizedCandles.length > 0;
   const isBullish = legendData ? legendData.close >= legendData.open : true;
@@ -354,9 +430,35 @@ export default function CandlestickChart({
           )}
         </div>
 
-        <div className="text-[10px] text-slate-500 hidden sm:flex items-center gap-1.5">
-          <span className="w-2 h-2 rounded-full bg-emerald-500/80 inline-block" />
-          <span>Historical OHLCV</span>
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {overlayData && (
+            <div className="flex items-center gap-1">
+              {[
+                { key: 'sma20', label: 'SMA20', color: 'text-amber-300 border-amber-500/40 bg-amber-500/15' },
+                { key: 'sma50', label: 'SMA50', color: 'text-sky-300 border-sky-500/40 bg-sky-500/15' },
+                { key: 'sma200', label: 'SMA200', color: 'text-purple-300 border-purple-500/40 bg-purple-500/15' },
+                { key: 'ema12', label: 'EMA12', color: 'text-emerald-300 border-emerald-500/40 bg-emerald-500/15' },
+                { key: 'bbands', label: 'BB(20)', color: 'text-indigo-300 border-indigo-500/40 bg-indigo-500/15' },
+              ].map((ov) => (
+                <button
+                  key={ov.key}
+                  type="button"
+                  onClick={() => toggleOverlay(ov.key)}
+                  className={`px-2 py-0.5 rounded text-[10px] font-mono border transition-colors ${
+                    activeOverlays[ov.key]
+                      ? ov.color
+                      : 'text-slate-500 border-slate-700/60 hover:text-slate-300'
+                  }`}
+                >
+                  {ov.label}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="text-[10px] text-slate-500 hidden sm:flex items-center gap-1.5 ml-2">
+            <span className="w-2 h-2 rounded-full bg-emerald-500/80 inline-block" />
+            <span>Historical OHLCV</span>
+          </div>
         </div>
       </div>
 
@@ -386,10 +488,38 @@ export default function CandlestickChart({
             <p className="text-xs text-slate-400 max-w-md mb-4 leading-relaxed">
               Historical OHLCV candles for interval <span className="font-mono text-blue-400 font-semibold">{interval}</span> have not been ingested into the database yet for <span className="font-mono text-slate-200 font-semibold">{symbol || 'this stock'}</span>.
             </p>
-            <div className="flex items-center gap-2 p-2.5 rounded-lg bg-blue-500/10 border border-blue-500/20 text-[11px] text-blue-300 max-w-md text-left font-mono">
-              <Info className="w-4 h-4 shrink-0 text-blue-400" />
-              <span>Run the ingestion pipeline (<code className="text-white">npm run ingest:history</code>) or choose another interval.</span>
-            </div>
+            {alternateListing ? (
+              <div className="w-full max-w-md p-4 rounded-xl bg-blue-950/40 border border-blue-500/40 text-left space-y-3 shadow-lg">
+                <div className="flex items-start gap-3">
+                  <div className="p-2 rounded-lg bg-blue-500/20 text-blue-400 shrink-0 mt-0.5 border border-blue-500/30">
+                    <TrendingUp className="w-4 h-4" />
+                  </div>
+                  <div className="space-y-1">
+                    <div className="text-xs font-semibold text-white">
+                      Historical candles are not yet available for this {exchange} listing.
+                    </div>
+                    <div className="text-[11px] text-slate-300 leading-relaxed">
+                      Verified historical data is available for the {alternateListing.exchange} listing of the same company.
+                    </div>
+                  </div>
+                </div>
+                {onNavigateAlternate && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigateAlternate(alternateListing)}
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-mono text-xs font-medium transition-all shadow-md shadow-blue-600/30 cursor-pointer"
+                  >
+                    <span>View {alternateListing.symbol} on {alternateListing.exchange}</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="flex items-center gap-2 p-2.5 rounded-lg bg-blue-500/10 border border-blue-500/20 text-[11px] text-blue-300 max-w-md text-left font-mono">
+                <Info className="w-4 h-4 shrink-0 text-blue-400" />
+                <span>Run the ingestion pipeline (<code className="text-white">npm run ingest:historical -- --all</code>) or choose another interval.</span>
+              </div>
+            )}
           </div>
         )}
       </div>

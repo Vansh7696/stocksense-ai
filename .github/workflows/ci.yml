@@ -1,0 +1,380 @@
+name: StockSense AI CI/CD Pipeline
+
+on:
+  push:
+    branches:
+      - main
+      - feature/**
+  pull_request:
+    branches:
+      - main
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # -------------------------------------------------------------
+  # 1. Backend CI (Node.js 20, PostgreSQL 16, Redis 7)
+  # -------------------------------------------------------------
+  backend-test:
+    name: Backend Tests & Database Integrity
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: stocksense_test_db
+          POSTGRES_USER: stocksense_user
+          POSTGRES_PASSWORD: stocksense_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Generate Prisma Client
+        run: npx prisma generate
+
+      - name: Deploy Prisma Migrations to Test Database
+        env:
+          DATABASE_URL: postgresql://stocksense_user:stocksense_password@localhost:5432/stocksense_test_db?schema=public
+        run: npx prisma migrate deploy
+
+      - name: Seed Initial Verified Stocks & Exchanges
+        env:
+          DATABASE_URL: postgresql://stocksense_user:stocksense_password@localhost:5432/stocksense_test_db?schema=public
+        run: npm run prisma:seed
+
+      - name: Run Backend Integration & Unit Tests
+        env:
+          NODE_ENV: test
+          PORT: 5001
+          DATABASE_URL: postgresql://stocksense_user:stocksense_password@localhost:5432/stocksense_test_db?schema=public
+          TEST_DATABASE_URL: postgresql://stocksense_user:stocksense_password@localhost:5432/stocksense_test_db?schema=public
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: stocksense_user
+          PGPASSWORD: stocksense_password
+          PGDATABASE: stocksense_test_db
+          DB_NAME: stocksense_test_db
+          REDIS_HOST: localhost
+          REDIS_PORT: 6379
+          JWT_SECRET: test_jwt_secret_must_be_sufficiently_long_for_security_testing_purpose_32chars
+          APP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+          CSRF_SECRET: test_csrf_secret_32_characters_long_min_len
+        run: npm test
+
+  # -------------------------------------------------------------
+  # 2. Frontend CI (Node.js 20, Vite Build & Test)
+  # -------------------------------------------------------------
+  frontend-test:
+    name: Frontend Tests & Production Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Run Frontend Unit & Component Tests
+        run: npm test
+
+      - name: Verify Production Bundle Build
+        run: npm run build
+
+  # -------------------------------------------------------------
+  # 3. Machine Learning Microservice CI (Python 3.14, Pytest)
+  # -------------------------------------------------------------
+  ml-service-test:
+    name: ML Service Tests & Champion Registry
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ml-service
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux OpenMP Runtime
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgomp1
+
+      - name: Setup Python 3.14
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: ml-service/requirements.txt
+
+      - name: Install Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run ML Governance & Artifact-Independent Test Suites
+        env:
+          PYTHONPATH: .
+        run: |
+          python -m pytest \
+            tests/test_quarantine_governance.py \
+            tests/test_artifact_fetcher.py \
+            tests/test_splitting.py \
+            tests/test_targets.py \
+            tests/test_features.py \
+            tests/test_indicators.py \
+            tests/test_metrics.py \
+            tests/test_baselines.py \
+            tests/test_logistic_regression.py \
+            tests/test_patterns.py \
+            tests/test_sentiment.py \
+            tests/test_drift_monitoring.py \
+            tests/test_health.py \
+            tests/test_observability.py
+
+      - name: Check Model Storage Secret Configuration
+        id: check-secrets
+        env:
+          MODEL_STORAGE_URL: ${{ secrets.MODEL_STORAGE_URL }}
+          MODEL_STORAGE_BUCKET: ${{ secrets.MODEL_STORAGE_BUCKET }}
+          MODEL_STORAGE_ENDPOINT_URL: ${{ secrets.MODEL_STORAGE_ENDPOINT_URL }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        # Selects exactly one storage provider. Only secret NAMES and booleans are
+        # ever printed; secret values never leave the environment.
+        #   r2    : bucket + endpoint URL + access key + secret key (preferred)
+        #   s3    : bucket + access key + secret key, with NO endpoint URL (AWS S3)
+        #   https : MODEL_STORAGE_URL (token optional) when no object storage is complete
+        #   none  : nothing complete -> model-dependent tests are skipped
+        # A configured endpoint URL marks the setup as R2, so incomplete R2
+        # credentials are never reinterpreted as an AWS S3 configuration.
+        run: |
+          has() { [ -n "${!1}" ]; }
+
+          R2_COMPLETE="false"
+          S3_COMPLETE="false"
+          if has MODEL_STORAGE_BUCKET && has AWS_ACCESS_KEY_ID && has AWS_SECRET_ACCESS_KEY; then
+            if has MODEL_STORAGE_ENDPOINT_URL; then
+              R2_COMPLETE="true"
+            else
+              S3_COMPLETE="true"
+            fi
+          fi
+
+          if [ "${R2_COMPLETE}" = "true" ]; then
+            PROVIDER="r2"
+          elif [ "${S3_COMPLETE}" = "true" ]; then
+            PROVIDER="s3"
+          elif has MODEL_STORAGE_URL; then
+            PROVIDER="https"
+          else
+            PROVIDER="none"
+          fi
+
+          # Warn (names only) about partial object-storage settings that were ignored.
+          if [ "${PROVIDER}" != "r2" ] && [ "${PROVIDER}" != "s3" ]; then
+            MISSING=""
+            ANY_SET="false"
+            for name in MODEL_STORAGE_BUCKET AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY MODEL_STORAGE_ENDPOINT_URL; do
+              if has "${name}"; then ANY_SET="true"; elif [ "${name}" != "MODEL_STORAGE_ENDPOINT_URL" ]; then MISSING="${MISSING} ${name}"; fi
+            done
+            if [ "${ANY_SET}" = "true" ]; then
+              echo "::warning ::Incomplete object-storage credentials ignored (missing:${MISSING}). Selected provider: ${PROVIDER}."
+            fi
+          fi
+
+          echo "provider=${PROVIDER}" >> "$GITHUB_OUTPUT"
+
+          if [ "${PROVIDER}" != "none" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+            echo "Complete secure model storage credentials detected. Selected provider: ${PROVIDER}."
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice ::Complete secure model storage credentials not configured. Downstream model-dependent integration tests will be skipped."
+          fi
+
+      # Least privilege: each variable is passed only when the selected provider
+      # uses it; everything else is an empty string and is unset before running.
+      # The script exits non-zero if any artifact cannot be downloaded and
+      # SHA-256-verified from the selected provider (fail-closed, no cross-provider fallback).
+      - name: Materialize Approved ML Model Artifacts
+        if: steps.check-secrets.outputs.configured == 'true'
+        env:
+          STORAGE_PROVIDER: ${{ steps.check-secrets.outputs.provider }}
+          MODEL_STORAGE_BUCKET: ${{ (steps.check-secrets.outputs.provider == 'r2' || steps.check-secrets.outputs.provider == 's3') && secrets.MODEL_STORAGE_BUCKET || '' }}
+          AWS_ACCESS_KEY_ID: ${{ (steps.check-secrets.outputs.provider == 'r2' || steps.check-secrets.outputs.provider == 's3') && secrets.AWS_ACCESS_KEY_ID || '' }}
+          AWS_SECRET_ACCESS_KEY: ${{ (steps.check-secrets.outputs.provider == 'r2' || steps.check-secrets.outputs.provider == 's3') && secrets.AWS_SECRET_ACCESS_KEY || '' }}
+          AWS_REGION: ${{ (steps.check-secrets.outputs.provider == 'r2' || steps.check-secrets.outputs.provider == 's3') && secrets.AWS_REGION || '' }}
+          MODEL_STORAGE_ENDPOINT_URL: ${{ steps.check-secrets.outputs.provider == 'r2' && secrets.MODEL_STORAGE_ENDPOINT_URL || '' }}
+          MODEL_STORAGE_URL: ${{ steps.check-secrets.outputs.provider == 'https' && secrets.MODEL_STORAGE_URL || '' }}
+          MODEL_STORAGE_TOKEN: ${{ steps.check-secrets.outputs.provider == 'https' && secrets.MODEL_STORAGE_TOKEN || '' }}
+        run: |
+          case "${STORAGE_PROVIDER}" in
+            r2|s3|https) ;;
+            *) echo "::error ::Unexpected storage provider selection."; exit 1 ;;
+          esac
+
+          # Empty values must be unset: boto3 rejects an empty endpoint URL, and
+          # an unset secret arrives here as an empty string.
+          for name in MODEL_STORAGE_BUCKET AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_REGION \
+                      MODEL_STORAGE_ENDPOINT_URL MODEL_STORAGE_URL MODEL_STORAGE_TOKEN; do
+            if [ -z "${!name}" ]; then unset "${name}"; fi
+          done
+
+          echo "Materializing model artifacts via provider: ${STORAGE_PROVIDER}"
+          python scripts/fetch_models.py
+
+      - name: Run ML Model-Dependent Integration Test Suites
+        if: steps.check-secrets.outputs.configured == 'true'
+        env:
+          PYTHONPATH: .
+        run: |
+          python -m pytest \
+            tests/test_advanced_models.py \
+            tests/test_advanced_tuning.py \
+            tests/test_evaluation.py \
+            tests/test_inference.py \
+            tests/test_model_comparison.py \
+            tests/test_registry.py \
+            tests/test_concurrency.py \
+            tests/test_explainability.py
+
+      - name: Report Skipped Model-Dependent Verification
+        if: steps.check-secrets.outputs.configured != 'true'
+        run: |
+          echo "=========================================================================="
+          echo "NOTICE: Model-dependent integration tests were SKIPPED (not verified)."
+          echo "Reason: Complete secure model storage credentials (R2/S3 or HTTPS) are not configured."
+          echo "The following tests require authentic materialized model binaries:"
+          echo "  - test_advanced_models.py"
+          echo "  - test_advanced_tuning.py"
+          echo "  - test_evaluation.py"
+          echo "  - test_inference.py"
+          echo "  - test_model_comparison.py"
+          echo "  - test_registry.py"
+          echo "  - test_concurrency.py"
+          echo "  - test_explainability.py"
+          echo "=========================================================================="
+
+  # -------------------------------------------------------------
+  # 4. End-to-End Browser Automation CI (Playwright, Chromium)
+  # -------------------------------------------------------------
+  playwright-e2e:
+    name: Playwright Browser E2E Tests
+    runs-on: ubuntu-latest
+    needs: [frontend-test]
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Frontend Dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium & System Dependencies
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E Test Suite
+        env:
+          CI: true
+        run: npx playwright test --project=chromium
+
+      - name: Upload Playwright Test Artifacts on Failure
+        uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: frontend/playwright-report/
+          retention-days: 7
+
+  # -------------------------------------------------------------
+  # 5. Multi-Stage Docker Build Verification
+  # -------------------------------------------------------------
+  docker-build-verification:
+    name: Docker Container Multi-Stage Builds
+    runs-on: ubuntu-latest
+    needs: [backend-test, frontend-test, ml-service-test, playwright-e2e]
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build Frontend Production Image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./frontend
+          file: ./frontend/Dockerfile
+          push: false
+          tags: stocksense-frontend:test
+
+      - name: Build Backend Production Image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile
+          push: false
+          tags: stocksense-backend:test
+
+      - name: Build ML Service Production Image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./ml-service
+          file: ./ml-service/Dockerfile
+          push: false
+          tags: stocksense-ml-service:test

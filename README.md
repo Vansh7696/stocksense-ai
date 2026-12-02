@@ -151,14 +151,14 @@ All catalogue and market APIs deliver clean JSON payloads cached in Redis with d
 
 | Method | Endpoint | Description | Cache TTL | Query Parameters |
 |--------|----------|-------------|-----------|------------------|
-| `GET` | `/api/stocks` | Paginated stock catalogue with filters | 5 minutes (300s) | `page`, `limit`, `search`, `exchange`, `instrumentType`, `segment`, `isActive`, `sortBy`, `sortOrder` |
+| `GET` | `/api/stocks` | Paginated stock catalogue with filters & verified EOD `latestCandle` summary | 5 minutes (300s) | `page`, `limit`, `search`, `exchange`, `instrumentType`, `segment`, `isActive`, `sortBy`, `sortOrder` |
 | `GET` | `/api/stocks/search` | Fast typeahead search | 2 minutes (120s) | `q` (1–50 chars), `limit` (max 25) |
 | `GET` | `/api/stocks/:id` | Full stock detail by UUID, token, or symbol | 10 minutes (600s) | `:id` (UUID, Upstox key e.g. `NSE_EQ\|INE002A01018`, or symbol e.g. `RELIANCE`) |
-| `GET` | `/api/stocks/:id/prices` | Chronological OHLCV candles | 5 minutes (300s) | `interval` (`1m`–`1M`), `from`, `to`, `page`, `limit` |
+| `GET` | `/api/stocks/:id/prices` | Chronological OHLCV candles (`?latest=true` supported) | 5 minutes (300s) | `interval` (`1m`–`1M`), `from`, `to`, `page`, `limit`, `latest` |
 | `GET` | `/api/stocks/:id/indicators` | Computed technical indicators (SMA, EMA, RSI, MACD, BB, ATR, Volatility, RVOL) | 5 minutes (300s) | `interval`, `limit`, `exchange` |
 | `GET` | `/api/stocks/:id/features` | Engineered ML feature matrix from historical candles | 5 minutes (300s) | `interval`, `limit`, `dropNa`, `exchange` |
-| `GET` | `/api/market/overview` | Platform summary & provider status | 30 seconds | None |
-| `GET` | `/api/market/indices` | Verified database indices (Nifty, Sensex) | 5 minutes (300s) | None |
+| `GET` | `/api/market/overview` | Platform summary, provider status & authentic EOD `marketSnapshot` breadth/movers | 30 seconds | None |
+| `GET` | `/api/market/indices` | Verified database indices (Nifty, Sensex) with latest EOD close when ingested | 5 minutes (300s) | None |
 
 #### Standard Response Format
 ```json
@@ -218,9 +218,9 @@ npm run ingest:historical -- --all --dry-run --mock
   - [x] Milestone 1: Project Initialization & Monorepo Setup (Verified)
   - [x] Milestone 2: Relational Database Schema & Prisma Migrations (Verified: PostgreSQL 16 & Redis 7 live)
   - [x] Milestone 3: Real Market Data Integration (Upstox API V3 Provider) (Verified: Steps 1–7 Complete)
-  - [ ] Milestone 4: Python FastAPI Service & Health Verification
-  - [ ] Milestone 5: Market Intelligence & Technical Indicator Pipeline
-  - [ ] Milestone 6: High-Fidelity Fintech Market Dashboard
+  - [x] Milestone 4: Python FastAPI Service & Health Verification (Verified)
+  - [x] Milestone 5: Market Intelligence & Technical Indicator Pipeline (Hardened & Pipeline-Verified; live DB/Redis integration suites via CI)
+  - [x] Milestone 6: High-Fidelity Fintech Market Dashboard (Implemented & UI/E2E-Verified)
 - [ ] **Phase 2: Technical & Fundamental Intelligence Engine**
 - [ ] **Phase 3: Explainable Machine Learning & Sentiment Analytics**
 - [ ] **Phase 4: Watchlist, Portfolio & Paper Trading Simulation**

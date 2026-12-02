@@ -22,11 +22,13 @@ import {
   TrendingUp,
   Info,
 } from 'lucide-react';
-import { getStockById, getStockPrices } from '../services/api';
+import { getStockById, getStockPrices, getStockIndicators } from '../services/api';
 import { addRecentlyViewed } from '../utils/watchlist';
 import { useWatchlist } from '../context/WatchlistContext';
 import { Card, Button, Badge, Skeleton, ErrorState, EmptyState } from '../components/ui';
 import CandlestickChart from '../components/charts/CandlestickChart';
+import TechnicalIndicatorsCard from '../components/charts/TechnicalIndicatorsCard';
+import { StockPredictionDashboard } from '../components/predictions';
 
 const INTERVAL_TABS = [
   { id: '1D', label: '1D', full: '1 Day', group: 'standard' },
@@ -60,8 +62,14 @@ export default function StockDetailPage() {
   const [selectedInterval, setSelectedInterval] = useState(initialInterval);
   const [candles, setCandles] = useState([]);
   const [pricePagination, setPricePagination] = useState(null);
+  const [alternateListing, setAlternateListing] = useState(null);
   const [loadingPrices, setLoadingPrices] = useState(false);
   const [pricesError, setPricesError] = useState(null);
+
+  // Technical indicators state (Milestone 5/6)
+  const [indicatorData, setIndicatorData] = useState(null);
+  const [loadingIndicators, setLoadingIndicators] = useState(false);
+  const [indicatorsError, setIndicatorsError] = useState(null);
 
   // Watchlist status
   const { isInWatchlist, toggleStock } = useWatchlist();
@@ -74,6 +82,9 @@ export default function StockDetailPage() {
     setLoadingStock(true);
     setStock(null);
     setCandles([]);
+    setIndicatorData(null);
+    setIndicatorsError(null);
+    setAlternateListing(null);
     setStockError(null);
     setAmbiguousMatches(null);
 
@@ -86,7 +97,6 @@ export default function StockDetailPage() {
       const response = await getStockById(rawId, queryParams);
       const stockData = response?.data;
       setStock(stockData);
-      setInWatchlist(isStockInWatchlist(stockData.symbol) || isStockInWatchlist(stockData.id));
       addRecentlyViewed(stockData);
     } catch (err) {
       if (err.code === 'AMBIGUOUS_STOCK_IDENTIFIER' && err.details?.matches) {
@@ -121,11 +131,40 @@ export default function StockDetailPage() {
       const candlesData = response?.data?.candles || [];
       setCandles(candlesData);
       setPricePagination(response?.data?.pagination || null);
+      setAlternateListing(response?.data?.alternateListing || null);
     } catch (err) {
       setPricesError(err);
       setCandles([]);
+      setAlternateListing(null);
     } finally {
       setLoadingPrices(false);
+    }
+  }, [exchangeParam]);
+
+  // Load technical indicators computed by Python ML service
+  const fetchTechnicalIndicators = useCallback(async (stockIdOrToken, intervalToFetch) => {
+    if (!stockIdOrToken) return;
+
+    setLoadingIndicators(true);
+    setIndicatorsError(null);
+
+    const queryParams = {
+      interval: intervalToFetch,
+      limit: 500,
+    };
+
+    if (exchangeParam) {
+      queryParams.exchange = exchangeParam;
+    }
+
+    try {
+      const response = await getStockIndicators(stockIdOrToken, queryParams);
+      setIndicatorData(response?.data || null);
+    } catch (err) {
+      setIndicatorsError(err);
+      setIndicatorData(null);
+    } finally {
+      setLoadingIndicators(false);
     }
   }, [exchangeParam]);
 
@@ -134,12 +173,13 @@ export default function StockDetailPage() {
     fetchStockDetail();
   }, [fetchStockDetail]);
 
-  // When stock is resolved, fetch historical candles for the active interval
+  // When stock is resolved, fetch historical candles & technical indicators for the active interval
   useEffect(() => {
     if (stock?.id) {
       fetchHistoricalCandles(stock.id, selectedInterval);
+      fetchTechnicalIndicators(stock.id, selectedInterval);
     }
-  }, [stock?.id, selectedInterval, fetchHistoricalCandles]);
+  }, [stock?.id, selectedInterval, fetchHistoricalCandles, fetchTechnicalIndicators]);
 
   // Keep interval in URL query params
   const handleIntervalChange = (newInterval) => {
@@ -163,6 +203,13 @@ export default function StockDetailPage() {
   const handleSelectAmbiguousMatch = (match) => {
     const exchangeCode = match.exchange || match.exchange?.code || 'NSE';
     navigate(`/stocks/${encodeURIComponent(match.symbol)}?exchange=${exchangeCode}`);
+  };
+
+  // Navigate to verified alternative exchange listing
+  const handleNavigateAlternate = (alt) => {
+    if (!alt || !alt.symbol) return;
+    const exCode = alt.exchange || 'NSE';
+    navigate(`/stocks/${encodeURIComponent(alt.symbol)}?exchange=${exCode}`);
   };
 
   // Chronological metadata calculations
@@ -567,11 +614,14 @@ export default function StockDetailPage() {
         ) : (
           <CandlestickChart
             candles={candles}
+            indicatorSeries={indicatorData?.indicators || null}
             interval={selectedInterval}
             loading={loadingPrices}
             symbol={stock.symbol}
             exchange={stock.exchange?.code || 'NSE'}
             height={460}
+            alternateListing={alternateListing}
+            onNavigateAlternate={handleNavigateAlternate}
           />
         )}
       </div>
@@ -646,6 +696,22 @@ export default function StockDetailPage() {
           </div>
         </Card>
       </div>
+
+      {/* Technical Indicator Matrix (Milestone 5 & 6) */}
+      <TechnicalIndicatorsCard
+        indicatorData={indicatorData}
+        loading={loadingIndicators}
+        error={indicatorsError}
+        onRetry={() => fetchTechnicalIndicators(stock.id, selectedInterval)}
+        interval={selectedInterval}
+        symbol={stock.symbol}
+      />
+
+      {/* Quantitative Multi-Horizon Predictions Dashboard (Milestone 5C.6.2) */}
+      <StockPredictionDashboard
+        stock={stock}
+        selectedExchange={exchangeParam || stock.exchange?.code}
+      />
 
       {/* Instrument Details & Institutional Identifiers */}
       <Card className="p-6 bg-fintech-surface/60 border-fintech-border/70">

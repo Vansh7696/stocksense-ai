@@ -1,5 +1,6 @@
 import defaultRedisClient, { isRedisReady } from '../config/redis.js';
 import { safeJsonStringify } from '../utils/json.js';
+import metricsRegistry from './metrics.service.js';
 
 export const CACHE_PREFIX = 'stocksense:cache';
 
@@ -12,6 +13,9 @@ export const CACHE_TTL = {
   MARKET_INDICES: 300,     // 5 minutes
   STOCK_PRICES: 300,       // 5 minutes
   STOCK_INDICATORS: 300,   // 5 minutes
+  STOCK_FEATURES: 300,     // 5 minutes
+  STOCK_PATTERNS: 300,     // 5 minutes
+  STOCK_PREDICTIONS: 300,  // 5 minutes
 };
 
 /**
@@ -96,9 +100,14 @@ export class CacheService {
 
     try {
       const raw = await this.redisClient.get(key);
-      if (!raw) return null;
+      if (!raw) {
+        metricsRegistry.recordCacheOp('get', 'miss');
+        return null;
+      }
+      metricsRegistry.recordCacheOp('get', 'hit');
       return JSON.parse(raw);
     } catch {
+      metricsRegistry.recordCacheOp('get', 'error');
       // Pass through on Redis read error
       return null;
     }
@@ -121,8 +130,11 @@ export class CacheService {
     try {
       const serialized = safeJsonStringify(data);
       const res = await this.redisClient.set(key, serialized, 'EX', ttlSeconds);
-      return res === 'OK';
+      const ok = res === 'OK';
+      metricsRegistry.recordCacheOp('set', ok ? 'ok' : 'error');
+      return ok;
     } catch {
+      metricsRegistry.recordCacheOp('set', 'error');
       // Fail open on Redis write error
       return false;
     }
@@ -184,17 +196,25 @@ export class CacheService {
    * @returns {Promise<number>}
    */
   async invalidateStockPricesCache(stockId = null) {
-    const pricesPattern = stockId
-      ? `${CACHE_PREFIX}:stocks:prices:${stockId}:*`
-      : `${CACHE_PREFIX}:stocks:prices:*`;
-    const indicatorsPattern = stockId
-      ? `${CACHE_PREFIX}:stocks:indicators:${stockId}:*`
-      : `${CACHE_PREFIX}:stocks:indicators:*`;
-    const [c1, c2] = await Promise.all([
-      this.invalidatePattern(pricesPattern),
-      this.invalidatePattern(indicatorsPattern),
-    ]);
-    return c1 + c2;
+    const namespaces = [
+      'stocks:prices',
+      'stocks:indicators',
+      'stocks:features',
+      'stocks:patterns',
+      'stocks:predictions',
+      'stocks:list',
+      'market',
+    ];
+    const counts = await Promise.all(
+      namespaces.map((ns) => {
+        const useStockPrefix = stockId && ns !== 'stocks:list' && ns !== 'market';
+        const pattern = useStockPrefix
+          ? `${CACHE_PREFIX}:${ns}:${stockId}:*`
+          : `${CACHE_PREFIX}:${ns}:*`;
+        return this.invalidatePattern(pattern);
+      })
+    );
+    return counts.reduce((sum, n) => sum + n, 0);
   }
 
   /**

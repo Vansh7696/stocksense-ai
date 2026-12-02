@@ -9,6 +9,17 @@ import {
   getStockIndicators,
   getStockFeatures,
 } from '../controllers/indicator.controller.js';
+import {
+  getStockPredictions,
+  getActiveModelChampions,
+} from '../controllers/prediction.controller.js';
+import { getStockSentiment } from '../controllers/sentiment.controller.js';
+import { getStockPatterns } from '../controllers/pattern.controller.js';
+import { requireAuth } from '../middleware/auth.js';
+import {
+  predictionRateLimiter,
+  analyticsRateLimiter,
+} from '../middleware/authRateLimiter.js';
 
 const router = Router();
 
@@ -24,6 +35,18 @@ router.get('/', getStocks);
  * Declared before /:id to avoid route shadowing.
  */
 router.get('/search', searchStocks);
+
+/**
+ * GET /api/stocks/predictions/models
+ * Retrieve metadata for active champion prediction models.
+ * Declared before /:id to avoid route shadowing.
+ */
+router.get(
+  '/predictions/models',
+  requireAuth,
+  predictionRateLimiter,
+  getActiveModelChampions
+);
 
 /**
  * GET /api/stocks/:id
@@ -48,5 +71,38 @@ router.get('/:id/indicators', getStockIndicators);
  * Retrieve engineered ML feature matrix for a stock from historical candles.
  */
 router.get('/:id/features', getStockFeatures);
+
+/**
+ * GET /api/stocks/:id/predictions
+ * Generate multi-horizon directional forecast (h=1, 3, 5) for a stock.
+ */
+router.get(
+  '/:id/predictions',
+  requireAuth,
+  predictionRateLimiter,
+  getStockPredictions
+);
+
+/**
+ * GET /api/stocks/:id/sentiment
+ * Retrieve real-time financial market news sentiment intelligence and multi-factor fusion metrics.
+ */
+router.get(
+  '/:id/sentiment',
+  requireAuth,
+  analyticsRateLimiter,
+  getStockSentiment
+);
+
+/**
+ * GET /api/stocks/:id/patterns
+ * Retrieve candlestick patterns, support/resistance zones, and breakout momentum signals.
+ */
+router.get(
+  '/:id/patterns',
+  requireAuth,
+  analyticsRateLimiter,
+  getStockPatterns
+);
 
 export default router;

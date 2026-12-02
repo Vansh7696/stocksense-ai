@@ -1,6 +1,11 @@
 import prisma from '../config/prisma.js';
 import cacheService, { CACHE_TTL } from '../services/cache.service.js';
 import tokenService from '../services/token.service.js';
+import {
+  attachLatestCandlesToStocks,
+  buildMarketSnapshotFromStocks,
+  computeEffectivePriceQueryBounds,
+} from '../utils/candleQuery.js';
 
 /**
  * GET /api/market/overview
@@ -10,7 +15,11 @@ import tokenService from '../services/token.service.js';
  */
 export async function getMarketOverview(req, res, next) {
   try {
-    const cacheKey = cacheService.buildKey('market:overview');
+    const { maxServeDate } = computeEffectivePriceQueryBounds(null, null);
+    const cacheKey = cacheService.buildKey(
+      'market:overview',
+      maxServeDate ? `max=${maxServeDate.toISOString()}` : 'default'
+    );
 
     const { data, cached } = await cacheService.getOrSet(
       cacheKey,
@@ -23,6 +32,7 @@ export async function getMarketOverview(req, res, next) {
           tokenStatus,
           ingestionConfig,
           latestDataSourceLog,
+          activeEquitiesSample,
         ] = await Promise.all([
           // 1. Total active instruments
           prisma.stock.count({ where: { isActive: true } }),
@@ -59,6 +69,19 @@ export async function getMarketOverview(req, res, next) {
             where: { provider: 'UPSTOX', operation: 'INSTRUMENT_UPDATE' },
             orderBy: { createdAt: 'desc' },
           }),
+
+          // 7. Sample active equities for authentic EOD breadth & movers calculation
+          prisma.stock.findMany({
+            where: { isActive: true, instrumentType: 'EQUITY' },
+            orderBy: { symbol: 'asc' },
+            take: 25,
+            select: {
+              id: true,
+              symbol: true,
+              companyName: true,
+              exchange: { select: { code: true } },
+            },
+          }),
         ]);
 
         // Format exchange counts map: e.g. { NSE: 15, BSE: 4 }
@@ -93,6 +116,9 @@ export async function getMarketOverview(req, res, next) {
           };
         }
 
+        const equitiesWithCandles = await attachLatestCandlesToStocks(activeEquitiesSample, prisma);
+        const marketSnapshot = buildMarketSnapshotFromStocks(equitiesWithCandles);
+
         return {
           summary: {
             totalActiveInstruments,
@@ -109,6 +135,7 @@ export async function getMarketOverview(req, res, next) {
             expiresAt: tokenStatus.expiresAt,
           },
           lastIngestion,
+          marketSnapshot,
         };
       }
     );
@@ -133,7 +160,11 @@ export async function getMarketOverview(req, res, next) {
  */
 export async function getMarketIndices(req, res, next) {
   try {
-    const cacheKey = cacheService.buildKey('market:indices');
+    const { maxServeDate } = computeEffectivePriceQueryBounds(null, null);
+    const cacheKey = cacheService.buildKey(
+      'market:indices',
+      maxServeDate ? `max=${maxServeDate.toISOString()}` : 'default'
+    );
 
     const { data, cached } = await cacheService.getOrSet(
       cacheKey,
@@ -168,9 +199,11 @@ export async function getMarketIndices(req, res, next) {
           },
         });
 
+        const enrichedIndices = await attachLatestCandlesToStocks(indices, prisma);
+
         return {
-          totalIndices: indices.length,
-          indices,
+          totalIndices: enrichedIndices.length,
+          indices: enrichedIndices,
         };
       }
     );

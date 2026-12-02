@@ -363,3 +363,123 @@ class TestCausalityNoLookahead:
         assert res_a["indicators"]["relative_volume"][t_eval] == pytest.approx(
             res_b["indicators"]["relative_volume"][t_eval]
         )
+
+
+# -----------------------------------------------------------------------------
+# 10. Step 1 Data Integrity, Normalization & Warm-up Hardening Tests
+# -----------------------------------------------------------------------------
+class TestStep1DataIntegrityAndHardening:
+    def test_duplicate_and_mixed_timezone_timestamps_dedup_without_index_error(self):
+        candles = generate_synthetic_candles(35, trend=0.4, base_price=500.0)
+        # 2025-01-10T09:15:00+00:00 equals 2025-01-10T14:45:00+05:30
+        dup_idx = 9
+        candles[dup_idx]["timestamp"] = "2025-01-10T09:15:00Z"
+        updated_bar = dict(candles[dup_idx])
+        updated_bar["timestamp"] = "2025-01-10T14:45:00+05:30"
+        updated_bar["close"] = round(updated_bar["high"] - 0.1, 2)
+        candles.insert(dup_idx + 1, updated_bar)
+
+        # Also add exact duplicate of the final candle
+        final_copy = dict(candles[-1])
+        final_copy["close"] = round(final_copy["high"] - 0.05, 2)
+        candles.append(final_copy)
+
+        assert len(candles) == 37
+        engine = TechnicalAnalysisEngine()
+        res = engine.compute(candles)
+
+        # Two duplicates must be collapsed -> back to 35 unique UTC instants
+        assert res["total_candles"] == 35
+        assert len(res["indicators"]["timestamps"]) == 35
+        assert len(res["indicators"]["close"]) == 35
+        assert res["latest"]["close"] == pytest.approx(final_copy["close"], abs=1e-4)
+        assert res["indicators"]["close"][dup_idx] == pytest.approx(updated_bar["close"], abs=1e-4)
+
+    def test_out_of_order_candles_match_chronological_output(self):
+        ordered = generate_synthetic_candles(60, trend=0.3, base_price=200.0)
+        reversed_candles = list(reversed(ordered))
+
+        engine = TechnicalAnalysisEngine()
+        res_ordered = engine.compute(ordered)
+        res_unordered = engine.compute(reversed_candles)
+
+        assert res_unordered["total_candles"] == res_ordered["total_candles"] == 60
+        assert res_unordered["indicators"]["timestamps"] == res_ordered["indicators"]["timestamps"]
+        assert res_unordered["indicators"]["rsi"] == res_ordered["indicators"]["rsi"]
+        assert res_unordered["indicators"]["macd"] == res_ordered["indicators"]["macd"]
+        assert res_unordered["latest"] == res_ordered["latest"]
+
+    @pytest.mark.parametrize(
+        "mutation",
+        [
+            {"high": 99.0, "low": 100.0, "open": 100.0, "close": 100.0},   # high < low
+            {"high": 101.0, "low": 98.0, "open": 102.0, "close": 100.0},   # high < open
+            {"high": 101.0, "low": 98.0, "open": 100.0, "close": 102.0},   # high < close
+            {"high": 105.0, "low": 101.0, "open": 100.0, "close": 103.0},  # low > open
+            {"high": 105.0, "low": 101.0, "open": 103.0, "close": 100.0},  # low > close
+            {"open": 0.0, "high": 102.0, "low": 0.0, "close": 101.0},      # zero price
+            {"close": float("nan")},                                        # NaN
+            {"high": float("inf")},                                         # Inf
+            {"volume": float("inf")},                                       # Inf volume
+        ],
+    )
+    def test_engine_rejects_malformed_ohlc_and_non_finite_values(self, mutation):
+        candles = generate_synthetic_candles(25, trend=0.2)
+        candles[10].update(mutation)
+
+        engine = TechnicalAnalysisEngine()
+        with pytest.raises(ValueError):
+            engine.compute(candles)
+
+    def test_interior_nan_does_not_permanently_poison_ema_rsi_atr(self):
+        base = np.linspace(100.0, 140.0, 40)
+        prices = base.copy()
+        prices[20] = np.nan
+
+        ema = calculate_ema(prices, 10)
+        assert not np.isnan(ema[19])
+        assert np.isnan(ema[20])
+        assert np.isfinite(ema[21])
+        assert np.isfinite(ema[-1])
+
+        rsi = calculate_rsi(prices, 14)
+        assert not np.isnan(rsi[14])
+        assert np.isnan(rsi[20])
+        assert np.isnan(rsi[21])
+        assert np.isfinite(rsi[22])
+        assert np.isfinite(rsi[-1])
+
+        highs = base + 2.0
+        lows = base - 2.0
+        closes = base.copy()
+        closes[18] = np.nan
+        atr = calculate_atr(highs, lows, closes, 14)
+        assert not np.isnan(atr[13])
+        assert np.isnan(atr[19])
+        assert np.isfinite(atr[20])
+        assert np.isfinite(atr[-1])
+
+    def test_custom_config_max_period_needed_accounts_for_rsi_and_volatility(self):
+        candles = generate_synthetic_candles(20, trend=0.2)
+        engine = TechnicalAnalysisEngine({
+            "sma_periods": [10],
+            "ema_periods": [5],
+            "rsi_period": 14,
+            "macd_fast": 5,
+            "macd_slow": 10,
+            "macd_signal": 5,
+            "bollinger_period": 10,
+            "atr_period": 10,
+            "volatility_window": 20,
+            "volume_ma_period": 10,
+        })
+        res = engine.compute(candles)
+        # 20 candles has only 19 daily returns, so volatility_window=20 requires 21 candles
+        assert res["max_period_needed"] == 21
+        assert res["warmup_status"] == "PARTIAL_WARMUP"
+        assert res["latest"]["rolling_volatility_pct"] is None
+
+        candles_21 = generate_synthetic_candles(21, trend=0.2)
+        res_21 = engine.compute(candles_21)
+        assert res_21["warmup_status"] == "READY"
+        assert res_21["latest"]["rolling_volatility_pct"] is not None

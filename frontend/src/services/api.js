@@ -36,11 +36,18 @@ const api = axios.create({
   },
 });
 
-// Request interceptor: attach in-memory CSRF token to state-changing requests
+// Request interceptor: attach in-memory CSRF token and client correlation ID
 api.interceptors.request.use((config) => {
   const method = config.method?.toLowerCase();
   if (['post', 'put', 'patch', 'delete'].includes(method) && inMemoryCsrfToken) {
     config.headers['X-CSRF-Token'] = inMemoryCsrfToken;
+  }
+  // Attach unique correlation ID to every outgoing request for distributed tracing
+  if (!config.headers['X-Correlation-ID']) {
+    const correlationId = typeof crypto !== 'undefined' && crypto.randomUUID
+      ? crypto.randomUUID()
+      : `req_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+    config.headers['X-Correlation-ID'] = correlationId;
   }
   return config;
 });
@@ -82,6 +89,16 @@ api.interceptors.response.use(
         };
         return Promise.reject(formatted);
       }
+    }
+
+    if (axios.isCancel(error) || error.code === 'ERR_CANCELED' || error.name === 'CanceledError') {
+      const formattedCanceled = {
+        message: 'Request canceled',
+        code: 'ERR_CANCELED',
+        status: 0,
+        isCanceled: true,
+      };
+      return Promise.reject(formattedCanceled);
     }
 
     const formattedError = {
@@ -208,10 +225,47 @@ export async function getStockById(id, params = {}) {
 }
 
 /**
+ * Shared stock-scoped subresource request helper to prevent duplicated endpoint logic.
+ *
+ * @param {string} id Stock UUID, instrumentToken, or symbol.
+ * @param {string} subresource Sub-route path (e.g. "prices", "indicators", "features").
+ * @param {Object} [params] Query parameters.
+ * @param {Object} [options] Axios request options (e.g. AbortController signal).
+ */
+async function fetchStockSubresource(id, subresource, params = {}, options = {}) {
+  return api.get(`/stocks/${encodeURIComponent(id)}/${subresource}`, {
+    params,
+    ...options,
+  });
+}
+
+/**
  * Retrieve historical OHLCV candlestick data for a stock.
  */
-export async function getStockPrices(id, params = {}) {
-  return api.get(`/stocks/${encodeURIComponent(id)}/prices`, { params });
+export async function getStockPrices(id, params = {}, options = {}) {
+  return fetchStockSubresource(id, 'prices', params, options);
+}
+
+/**
+ * Retrieve computed technical indicators (SMA, EMA, RSI, MACD, BB, ATR, Returns, Volatility, RVOL).
+ *
+ * @param {string} id Stock UUID, instrumentToken, or symbol.
+ * @param {Object} [params] Query parameters (exchange, interval, limit).
+ * @param {Object} [options] Request options (e.g. signal for AbortController).
+ */
+export async function getStockIndicators(id, params = {}, options = {}) {
+  return fetchStockSubresource(id, 'indicators', params, options);
+}
+
+/**
+ * Retrieve engineered ML feature matrix derived from historical OHLCV candles.
+ *
+ * @param {string} id Stock UUID, instrumentToken, or symbol.
+ * @param {Object} [params] Query parameters (exchange, interval, limit, dropNa).
+ * @param {Object} [options] Request options (e.g. signal for AbortController).
+ */
+export async function getStockFeatures(id, params = {}, options = {}) {
+  return fetchStockSubresource(id, 'features', params, options);
 }
 
 /**
@@ -226,6 +280,60 @@ export async function getMarketOverview() {
  */
 export async function getMarketIndices() {
   return api.get('/market/indices');
+}
+
+// -------------------------------------------------------------
+// Quantitative Model Prediction Endpoints (Milestone 5C.6.1 / 5C.6.2)
+// -------------------------------------------------------------
+
+/**
+ * Retrieve multi-horizon quantitative ML predictions for a stock.
+ *
+ * @param {string} id Stock UUID, instrumentToken, or symbol.
+ * @param {Object} [params] Query parameters (exchange, horizon).
+ * @param {Object} [options] Request options (e.g. signal for AbortController).
+ */
+export async function getStockPredictions(id, params = {}, options = {}) {
+  return fetchStockSubresource(id, 'predictions', params, options);
+}
+
+/**
+ * Retrieve active champion prediction models manifest from the ML registry.
+ *
+ * @param {Object} [options] Request options (e.g. signal for AbortController).
+ */
+export async function getActiveModelChampions(options = {}) {
+  return api.get('/stocks/predictions/models', options);
+}
+
+// -------------------------------------------------------------
+// Market Sentiment & Multi-Factor Intelligence (Phase 5C.9)
+// -------------------------------------------------------------
+
+/**
+ * Retrieve market news sentiment intelligence and multi-factor fusion metrics for a stock.
+ *
+ * @param {string} id Stock UUID, instrumentToken, or symbol.
+ * @param {Object} [params] Query parameters (exchange, horizon).
+ * @param {Object} [options] Request options (e.g. signal for AbortController).
+ */
+export async function getStockSentiment(id, params = {}, options = {}) {
+  return fetchStockSubresource(id, 'sentiment', params, options);
+}
+
+// -------------------------------------------------------------
+// Technical Analysis & Pattern Recognition (Phase 5C.10)
+// -------------------------------------------------------------
+
+/**
+ * Retrieve candlestick patterns, S/R zones, and breakout momentum signals for a stock.
+ *
+ * @param {string} id Stock UUID, instrumentToken, or symbol.
+ * @param {Object} [params] Query parameters (exchange, interval).
+ * @param {Object} [options] Request options (e.g. signal for AbortController).
+ */
+export async function getStockPatterns(id, params = {}, options = {}) {
+  return fetchStockSubresource(id, 'patterns', params, options);
 }
 
 export default api;

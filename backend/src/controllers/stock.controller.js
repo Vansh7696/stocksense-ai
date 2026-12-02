@@ -4,22 +4,18 @@ import cacheService, {
   buildDeterministicQueryString,
 } from '../services/cache.service.js';
 import { AppError } from '../middleware/errorHandler.js';
+import {
+  ALLOWED_PRICE_INTERVALS,
+  attachLatestCandlesToStocks,
+  computeEffectivePriceQueryBounds,
+  rethrowSafeDatabaseError,
+} from '../utils/candleQuery.js';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ALLOWED_EXCHANGES = new Set(['NSE', 'BSE']);
 const ALLOWED_INSTRUMENT_TYPES = new Set(['EQUITY', 'INDEX', 'FUTURES', 'OPTIONS', 'BOND']);
 const ALLOWED_SORT_FIELDS = new Set(['symbol', 'companyName', 'createdAt', 'updatedAt']);
 const ALLOWED_SORT_ORDERS = new Set(['asc', 'desc']);
-const ALLOWED_PRICE_INTERVALS = new Set([
-  '1m',
-  '5m',
-  '15m',
-  '30m',
-  '1h',
-  '1D',
-  '1W',
-  '1M',
-]);
 
 /**
  * Normalizes and formats candle records for API responses, ensuring Decimal and BigInt
@@ -300,10 +296,11 @@ export async function getStocks(req, res, next) {
           }),
         ]);
 
+        const enrichedStocks = await attachLatestCandlesToStocks(stocks, prisma);
         const totalPages = Math.ceil(totalRecords / limit);
 
         return {
-          stocks,
+          stocks: enrichedStocks,
           pagination: {
             page,
             limit,
@@ -458,6 +455,8 @@ export async function getStockById(req, res, next) {
   }
 }
 
+export { computeEffectivePriceQueryBounds };
+
 /**
  * GET /api/stocks/:id/prices
  * Retrieve chronological historical candle records for a stock.
@@ -473,7 +472,9 @@ export async function getStockPrices(req, res, next) {
       exchange,
       page: rawPage = '1',
       limit: rawLimit = '100',
+      latest: rawLatest = 'false',
     } = req.query;
+    const fetchLatestWindow = rawLatest === 'true';
 
     if (!rawId || typeof rawId !== 'string' || rawId.trim().length === 0) {
       throw new AppError('Stock identifier parameter is required.', 400, 'INVALID_STOCK_ID');
@@ -537,18 +538,28 @@ export async function getStockPrices(req, res, next) {
         id: true,
         symbol: true,
         companyName: true,
+        isin: true,
         instrumentToken: true,
         exchange: { select: { code: true } },
       },
     });
 
+    // Resolve effective date bounds (including optional environment ceiling)
+    const { effectiveFromDate, effectiveToDate, maxServeDate } = computeEffectivePriceQueryBounds(
+      fromDate,
+      toDate,
+      process.env.MARKET_DATA_SERVE_MAX_DATE
+    );
+
     // Build deterministic cache key using resolved unique stock.id (UUID)
     const queryString = buildDeterministicQueryString({
       interval,
-      from: fromDate ? fromDate.toISOString() : undefined,
-      to: toDate ? toDate.toISOString() : undefined,
+      from: effectiveFromDate ? effectiveFromDate.toISOString() : undefined,
+      to: effectiveToDate ? effectiveToDate.toISOString() : undefined,
       page,
       limit,
+      ...(fetchLatestWindow ? { latest: true } : {}),
+      ...(maxServeDate ? { maxCeiling: maxServeDate.toISOString() } : {}),
     });
     const cacheKey = cacheService.buildKey('stocks:prices', `${stock.id}:${queryString}`);
 
@@ -561,28 +572,68 @@ export async function getStockPrices(req, res, next) {
           interval,
         };
 
-        if (fromDate || toDate) {
+        if (effectiveFromDate || effectiveToDate) {
           where.timestamp = {};
-          if (fromDate) where.timestamp.gte = fromDate;
-          if (toDate) where.timestamp.lte = toDate;
+          if (effectiveFromDate) where.timestamp.gte = effectiveFromDate;
+          if (effectiveToDate) where.timestamp.lte = effectiveToDate;
         }
 
         const skip = (page - 1) * limit;
 
-        const [totalRecords, rawCandles] = await Promise.all([
+        const [totalRecords, queriedCandles] = await Promise.all([
           prisma.historicalPrice.count({ where }),
           prisma.historicalPrice.findMany({
             where,
             orderBy: [
-              { timestamp: 'asc' },
-              { id: 'asc' }, // Secondary deterministic tie-breaker
+              { timestamp: fetchLatestWindow ? 'desc' : 'asc' },
+              { id: fetchLatestWindow ? 'desc' : 'asc' }, // Secondary deterministic tie-breaker
             ],
             skip,
             take: limit,
           }),
         ]);
 
+        const rawCandles = fetchLatestWindow ? [...queriedCandles].reverse() : queriedCandles;
+
         const totalPages = Math.ceil(totalRecords / limit);
+
+        // Check for verified alternate listing on another exchange with available candles within ceiling
+        let alternateListing = null;
+        if (totalRecords === 0 && stock.isin) {
+          const altCandleFilter = {
+            interval,
+            ...(effectiveToDate ? { timestamp: { lte: effectiveToDate } } : {}),
+          };
+          const alternateStock = await prisma.stock.findFirst({
+            where: {
+              isin: stock.isin,
+              id: { not: stock.id },
+              isActive: true,
+              historicalPrices: { some: altCandleFilter },
+            },
+            include: {
+              exchange: { select: { code: true, name: true } },
+            },
+          });
+          if (alternateStock) {
+            const visibleCount = await prisma.historicalPrice.count({
+              where: {
+                stockId: alternateStock.id,
+                ...altCandleFilter,
+              },
+            });
+            if (visibleCount > 0) {
+              alternateListing = {
+                id: alternateStock.id,
+                symbol: alternateStock.symbol,
+                companyName: alternateStock.companyName,
+                exchange: alternateStock.exchange.code,
+                exchangeName: alternateStock.exchange.name,
+                candlesCount: visibleCount,
+              };
+            }
+          }
+        }
 
         return {
           stock: {
@@ -594,6 +645,7 @@ export async function getStockPrices(req, res, next) {
           },
           interval,
           candles: rawCandles.map(formatCandleRecord),
+          alternateListing,
           pagination: {
             page,
             limit,
