@@ -1,11 +1,17 @@
 import { createAlertWorker, closeAlertQueue } from '../queues/alert.queue.js';
-import { createMarketDataWorker, closeMarketDataQueue } from '../queues/marketData.queue.js';
+import {
+  createMarketDataWorker,
+  closeMarketDataQueue,
+  registerDailyMarketSyncSchedule,
+} from '../queues/marketData.queue.js';
+import { config } from '../config/index.js';
 import defaultPrisma from '../config/prisma.js';
 import defaultRedisClient from '../config/redis.js';
 import logger from '../utils/logger.js';
 
 let alertWorker = null;
 let marketDataWorker = null;
+let startPromise = null;
 let workerLifecycle = {
   started: false,
   ownsConnections: false,
@@ -18,33 +24,61 @@ let workerLifecycle = {
 
 /**
  * Starts background BullMQ workers cleanly. Idempotent when workers are already active.
+ * Registers automated post-market daily OHLCV sync scheduler idempotently when enabled.
  * Closes owned Prisma/Redis connections on shutdown only when `ownsConnections: true`.
  */
 export async function startWorkers(options = {}) {
   if (workerLifecycle.started) {
     return { alertWorker, marketDataWorker };
   }
+  if (startPromise) {
+    return startPromise;
+  }
 
-  logger.info('[Workers] Starting StockSense AI background task workers...');
+  startPromise = (async () => {
+    logger.info('[Workers] Starting StockSense AI background task workers...');
 
-  const alertFactory = options.alertWorkerFactory || createAlertWorker;
-  const marketDataFactory = options.marketDataWorkerFactory || createMarketDataWorker;
+    const alertFactory = options.alertWorkerFactory || createAlertWorker;
+    const marketDataFactory = options.marketDataWorkerFactory || createMarketDataWorker;
 
-  alertWorker = alertFactory({ concurrency: options.alertConcurrency || 5 });
-  marketDataWorker = marketDataFactory({ concurrency: options.marketDataConcurrency || 2 });
+    alertWorker = alertFactory({ concurrency: options.alertConcurrency || 5 });
+    marketDataWorker = marketDataFactory({ concurrency: options.marketDataConcurrency || 1 });
 
-  workerLifecycle = {
-    started: true,
-    ownsConnections: Boolean(options.ownsConnections),
-    prismaClient: options.prismaClient !== undefined ? options.prismaClient : defaultPrisma,
-    redisClient: options.redisClient !== undefined ? options.redisClient : defaultRedisClient,
-    closeAlertQueueFn: options.closeAlertQueueFn || closeAlertQueue,
-    closeMarketDataQueueFn: options.closeMarketDataQueueFn || closeMarketDataQueue,
-    shutdownPromise: null,
-  };
+    const shouldScheduleDaily =
+      options.scheduleDailySync !== undefined
+        ? Boolean(options.scheduleDailySync)
+        : (Boolean(options.schedulerFn) || Boolean(config.marketDataSync?.enabled));
 
-  logger.info('[Workers] AlertWorker and MarketDataWorker initialized and listening for jobs.');
-  return { alertWorker, marketDataWorker };
+    if (shouldScheduleDaily) {
+      const schedulerFn = options.schedulerFn || registerDailyMarketSyncSchedule;
+      try {
+        await schedulerFn(options.schedulerOptions || {});
+      } catch (err) {
+        logger.error(`[Workers] Failed to register daily market sync schedule: ${err.message}`, {
+          error: err.message,
+        });
+      }
+    }
+
+    workerLifecycle = {
+      started: true,
+      ownsConnections: Boolean(options.ownsConnections),
+      prismaClient: options.prismaClient !== undefined ? options.prismaClient : defaultPrisma,
+      redisClient: options.redisClient !== undefined ? options.redisClient : defaultRedisClient,
+      closeAlertQueueFn: options.closeAlertQueueFn || closeAlertQueue,
+      closeMarketDataQueueFn: options.closeMarketDataQueueFn || closeMarketDataQueue,
+      shutdownPromise: null,
+    };
+
+    logger.info('[Workers] AlertWorker and MarketDataWorker initialized and listening for jobs.');
+    return { alertWorker, marketDataWorker };
+  })();
+
+  try {
+    return await startPromise;
+  } finally {
+    startPromise = null;
+  }
 }
 
 /**

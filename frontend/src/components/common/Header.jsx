@@ -18,10 +18,14 @@ import {
 } from 'lucide-react';
 import { searchStocks, getAlertNotificationsApi } from '../../services/api';
 import { getIndianMarketStatus } from '../../utils/marketHours';
+import {
+  resolveUpstoxAuthBadge,
+  resolveMarketDataFreshnessBadge,
+} from '../../utils/marketStatus';
 import { useAuth } from '../../context/AuthContext';
 import Badge from '../ui/Badge';
 
-export default function Header({ onOpenMobileNav, providerStatus }) {
+export default function Header({ onOpenMobileNav, providerStatus, dataFreshness }) {
   const navigate = useNavigate();
   const { user, isAuthenticated, logout } = useAuth();
   const [searchQuery, setSearchQuery] = useState('');
@@ -116,7 +120,8 @@ export default function Header({ onOpenMobileNav, providerStatus }) {
     return () => clearTimeout(timer);
   }, [searchQuery]);
 
-  const isUpstoxActive = providerStatus?.active === true;
+  const authBadge = resolveUpstoxAuthBadge(providerStatus);
+  const freshnessBadge = resolveMarketDataFreshnessBadge(dataFreshness);
 
   return (
     <header className="h-16 border-b border-fintech-border bg-fintech-card/90 backdrop-blur-md px-3 sm:px-6 flex items-center justify-between gap-2 sticky top-0 z-30">
@@ -151,17 +156,28 @@ export default function Header({ onOpenMobileNav, providerStatus }) {
             <span className="hidden sm:inline text-slate-400">{marketStatus.timeString}</span>
           </div>
 
-          {/* Upstox Gateway Health Pill */}
-          <div className="hidden md:flex items-center">
-            {isUpstoxActive ? (
-              <Badge variant="success" size="sm" dot>
-                UPSTOX API: ACTIVE
-              </Badge>
-            ) : (
-              <Badge variant="warning" size="sm" dot>
-                BROKER: AUTH PENDING
-              </Badge>
-            )}
+          {/* Upstox Auth & Market-Data Freshness Pills (Desktop) */}
+          <div className="hidden md:flex items-center gap-1.5 shrink-0">
+            <Badge
+              variant={authBadge.variant}
+              size="xs"
+              dot
+              title={authBadge.title}
+              className="whitespace-nowrap"
+              data-testid="upstox-auth-badge"
+            >
+              {authBadge.label}
+            </Badge>
+            <Badge
+              variant={freshnessBadge.variant}
+              size="xs"
+              dot
+              title={freshnessBadge.title}
+              className="whitespace-nowrap hidden xl:inline-flex"
+              data-testid="market-data-freshness-badge"
+            >
+              {freshnessBadge.label}
+            </Badge>
           </div>
         </div>
       </div>

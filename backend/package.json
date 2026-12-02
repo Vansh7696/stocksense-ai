@@ -13,6 +13,7 @@
     "prisma:seed": "node prisma/seed.js",
     "ingest:instruments": "node scripts/ingestInstruments.js",
     "ingest:historical": "node scripts/ingestHistorical.js",
+    "sync:market": "node scripts/triggerMarketSync.js",
     "worker": "START_WORKER=true node src/workers/workerRunner.js",
     "test": "NODE_ENV=test node --test --test-concurrency=1 --test-force-exit"
   },

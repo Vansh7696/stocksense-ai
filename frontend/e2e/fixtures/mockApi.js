@@ -232,6 +232,18 @@ export async function setupApiMocks(page) {
     });
   });
 
+  // Auth refresh fallback (only reached when a route intentionally mocks 401, e.g. Session Expiration test)
+  await page.route('**/api/auth/refresh*', async (route) => {
+    await route.fulfill({
+      status: 401,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        success: false,
+        error: { code: 'UNAUTHORIZED', message: 'Mock session refresh expired' },
+      }),
+    });
+  });
+
   // User auth me
   await page.route('**/api/auth/me', async (route) => {
     await route.fulfill({
@@ -250,7 +262,17 @@ export async function setupApiMocks(page) {
         success: true,
         data: {
           summary: { totalActiveInstruments: 150, exchanges: { NSE: 100, BSE: 50 }, instrumentTypes: { EQUITY: 150 } },
-          provider: { active: true, name: 'Upstox API V3' },
+          provider: { active: true, configured: true, authStatus: 'CONNECTED', status: 'ACTIVE', name: 'UPSTOX' },
+          dataFreshness: {
+            status: 'CURRENT',
+            latestCandleTimestamp: '2026-07-12T09:15:00.000Z',
+            latestCandleDate: '2026-07-12',
+            expectedTradingDay: '2026-07-12',
+            lastSyncedAt: '2026-07-12T10:30:00.000Z',
+            lastSyncStatus: 'SUCCESS',
+            dataSource: 'UPSTOX',
+            isSynchronizing: false,
+          },
           marketSnapshot: {
             breadth: { advances: 1, declines: 0, unchanged: 0, evaluatedCount: 1 },
             topGainers: [
@@ -325,6 +347,25 @@ export async function setupApiMocks(page) {
     });
   });
 
+  // Active prediction champion models manifest
+  await page.route(/\/api\/stocks\/predictions\/models(\?.*)?$/, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        success: true,
+        data: {
+          status: 'AVAILABLE',
+          models: {
+            '1': mockPredictions.predictions['1'].model,
+            '3': mockPredictions.predictions['3'].model,
+            '5': mockPredictions.predictions['5'].model,
+          },
+        },
+      }),
+    });
+  });
+
   // Stock predictions
   await page.route(/\/api\/stocks\/(RELIANCE|01931853-9bb6-74b0-a5fc-1b774b789001)\/predictions(\?.*)?$/, async (route) => {
     await route.fulfill({
@@ -352,8 +393,26 @@ export async function setupApiMocks(page) {
     });
   });
 
-  // Watchlists
-  await page.route('**/api/watchlists*', async (route) => {
+  // Watchlists (including POST /api/watchlists/sync and /api/watchlists/:id/items)
+  await page.route(/\/api\/watchlists(\/.*)?(\?.*)?$/, async (route) => {
+    const url = route.request().url();
+    if (url.includes('/watchlists/sync')) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          data: {
+            addedCount: 0,
+            skippedCount: 0,
+            invalidCount: 0,
+            watchlist: { id: 'wl-1', name: 'My Favorites', items: [{ stock: mockStockReliance }] },
+          },
+        }),
+      });
+      return;
+    }
+
     await route.fulfill({
       status: 200,
       contentType: 'application/json',

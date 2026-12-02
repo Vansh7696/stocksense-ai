@@ -23,6 +23,7 @@ import {
   Info,
 } from 'lucide-react';
 import { getStockById, getStockPrices, getStockIndicators } from '../services/api';
+import { buildStockPriceQueryParams } from '../utils/chartCandles';
 import { addRecentlyViewed } from '../utils/watchlist';
 import { useWatchlist } from '../context/WatchlistContext';
 import { Card, Button, Badge, Skeleton, ErrorState, EmptyState } from '../components/ui';
@@ -118,14 +119,11 @@ export default function StockDetailPage() {
     setLoadingPrices(true);
     setPricesError(null);
 
-    const queryParams = {
-      interval: intervalToFetch,
-      limit: 1000, // Fetch up to maximum allowed candles for smooth charts
-    };
-
-    if (exchangeParam) {
-      queryParams.exchange = exchangeParam;
-    }
+    const queryParams = buildStockPriceQueryParams(intervalToFetch, {
+      exchange: exchangeParam,
+      limit: 1000, // Fetch the latest window up to maximum allowed candles for smooth charts
+      latest: true,
+    });
 
     try {
       const response = await getStockPrices(stockIdOrToken, queryParams);

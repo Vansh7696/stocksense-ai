@@ -295,5 +295,18 @@ export const config = {
     quoteRateLimit: parseInt(process.env.UPSTOX_QUOTE_RATE_LIMIT || '8', 10),
     minuteRateLimit: parseInt(process.env.UPSTOX_MINUTE_RATE_LIMIT || '250', 10),
     thirtyMinRateLimit: parseInt(process.env.UPSTOX_30MIN_RATE_LIMIT || '1000', 10),
-  }
+  },
+  marketDataSync: {
+    enabled: process.env.MARKET_DATA_SYNC_ENABLED !== undefined
+      ? process.env.MARKET_DATA_SYNC_ENABLED === 'true'
+      : currentEnv !== 'test',
+    cron: process.env.MARKET_DATA_SYNC_CRON || '0 16 * * 1-5',
+    timezone: process.env.MARKET_DATA_SYNC_TIMEZONE || 'Asia/Kolkata',
+    exchange: (process.env.MARKET_DATA_SYNC_EXCHANGE || 'NSE').trim().toUpperCase(),
+    interval: process.env.MARKET_DATA_SYNC_INTERVAL || '1D',
+    symbols: (process.env.MARKET_DATA_SYNC_SYMBOLS || '')
+      .split(',')
+      .map((s) => s.trim().toUpperCase())
+      .filter(Boolean),
+  },
 };

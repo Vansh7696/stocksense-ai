@@ -18,6 +18,10 @@ import {
   ShieldCheck,
   Activity,
 } from 'lucide-react';
+import {
+  resolveUpstoxAuthBadge,
+  resolveMarketDataFreshnessBadge,
+} from '../../utils/marketStatus';
 
 const navItems = [
   { name: 'Dashboard', path: '/', icon: LayoutDashboard },
@@ -35,8 +39,9 @@ const navItems = [
   { name: 'Settings', path: '/settings', icon: Settings },
 ];
 
-export default function Sidebar({ isOpen, onClose, providerStatus }) {
-  const isUpstoxActive = providerStatus?.active === true;
+export default function Sidebar({ isOpen, onClose, providerStatus, dataFreshness }) {
+  const authBadge = resolveUpstoxAuthBadge(providerStatus);
+  const freshnessBadge = resolveMarketDataFreshnessBadge(dataFreshness);
 
   const sidebarContent = (
     <div className="flex flex-col h-full bg-fintech-card border-r border-fintech-border w-64 select-none">
@@ -104,22 +109,23 @@ export default function Sidebar({ isOpen, onClose, providerStatus }) {
       {/* Footer System Status */}
       <div className="p-3.5 border-t border-fintech-border bg-fintech-surface/30">
         <div className="flex items-center justify-between text-xs">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 min-w-0">
             <span
-              className={`w-2 h-2 rounded-full ${
-                isUpstoxActive ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'
+              className={`w-2 h-2 rounded-full shrink-0 ${
+                authBadge.state === 'CONNECTED'
+                  ? 'bg-emerald-400'
+                  : authBadge.state === 'AUTH_ERROR'
+                    ? 'bg-rose-400 animate-pulse'
+                    : 'bg-amber-400 animate-pulse'
               }`}
             />
-            <span className="font-mono text-[11px] text-slate-300">
-              {isUpstoxActive ? 'UPSTOX V3 LIVE' : 'DATA STANDBY'}
+            <span className="font-mono text-[11px] text-slate-300 truncate" title={authBadge.title}>
+              {authBadge.label}
             </span>
           </div>
-          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">
-            Phase 1
-          </span>
         </div>
-        <p className="text-[10px] text-slate-500 font-mono mt-1 truncate">
-          {isUpstoxActive ? 'Authentic Market Feeds' : 'OAuth Session Required'}
+        <p className="text-[10px] text-slate-400 font-mono mt-1 truncate" title={freshnessBadge.title}>
+          {freshnessBadge.shortText}
         </p>
       </div>
     </div>

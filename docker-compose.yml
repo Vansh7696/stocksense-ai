@@ -62,6 +62,33 @@ services:
       - ./backend:/app
       - /app/node_modules
 
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: stocksense-worker
+    restart: unless-stopped
+    command: ["node", "src/workers/workerRunner.js"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: development
+      START_WORKER: "true"
+      DATABASE_URL: postgresql://${POSTGRES_USER:-stocksense_user}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-stocksense_db}?schema=public
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: "${JWT_SECRET:?Error: JWT_SECRET environment variable is required (minimum 32 characters)}"
+      APP_ENCRYPTION_KEY: "${APP_ENCRYPTION_KEY:?Error: APP_ENCRYPTION_KEY environment variable is required (64-character hex)}"
+      UPSTOX_API_KEY: ${UPSTOX_API_KEY}
+      UPSTOX_API_SECRET: ${UPSTOX_API_SECRET}
+      UPSTOX_REDIRECT_URI: ${UPSTOX_REDIRECT_URI}
+      UPSTOX_ACCESS_TOKEN: ${UPSTOX_ACCESS_TOKEN}
+    volumes:
+      - ./backend:/app
+      - /app/node_modules
+
   ml-service:
     build:
       context: ./ml-service
