@@ -9,22 +9,23 @@ StockSense AI is a professional full-stack financial intelligence platform desig
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │                    React Frontend (Vite)                    │
-│   - Tailwind CSS, TradingView Lightweight Charts, Lucide    │
+│   - Tailwind CSS, TradingView Charts, Recharts, Lucide      │
+│   - Recommendations, Backtesting, News, Alerts & Settings   │
 └──────────────────────────────┬──────────────────────────────┘
-                               │ REST / JSON (JWT Auth)
+                               │ REST / JSON + SSE (JWT + CSRF)
                                ▼
 ┌─────────────────────────────────────────────────────────────┐
 │                 Express.js Backend (Node.js)                │
-│   - Business Logic, Zod Validation, Upstox API V3 Provider  │
-│   - Rate Limiting, Cache Control, Security (Helmet/CORS)    │
+│   - DB-Backed RBAC, Session Revocation, Upstox V3 & OAuth   │
+│   - Recommendations, Backtesting, News, Alerts & BullMQ     │
 └──────────────┬──────────────────────────────┬───────────────┘
                │ Prisma ORM (v6)              │ HTTP / JSON
                ▼                              ▼
 ┌──────────────────────────────┐ ┌────────────────────────────┐
 │      PostgreSQL & Redis      │ │   FastAPI ML Microservice  │
-│ - Historical OHLCV Candles   │ │ - Feature Engineering      │
-│ - Relational Market Schema   │ │ - FinBERT Sentiment (Future│
-│ - Redis In-Memory Cache      │ │ - XGBoost / SHAP (Future)  │
+│ - OHLCV, Fundamentals, News  │ │ - Features, Indicators     │
+│ - Recommendations, Backtests │ │ - XGBoost / RF / TreeSHAP  │
+│ - Watchlists, Alerts & Queue │ │ - Patterns, Sentiment, BT  │
 └──────────────────────────────┘ └────────────────────────────┘
 ```
 
@@ -73,7 +74,7 @@ docker compose up -d
 Once PostgreSQL is running (via Docker Desktop or native installation):
 ```bash
 cd backend
-npm run prisma:migrate   # Applies initial migration (creates all 7 tables)
+npm run prisma:migrate   # Applies committed Prisma migrations (Phase 1 + Phase 2 schema)
 npm run prisma:seed      # Seeds NSE, BSE & verified blue-chip equities
 ```
 
@@ -118,12 +119,12 @@ Run services:
    UPSTOX_API_SECRET=your_registered_api_secret
    UPSTOX_REDIRECT_URI=http://localhost:5001/api/auth/upstox/callback
    ```
-4. Authenticate your account:
-   Navigate to `http://localhost:5001/api/auth/upstox/start` in your browser. Complete Upstox login and authorize the application. The callback securely exchanges the authorization code, encrypts the access token with AES-256-GCM, and persists it in PostgreSQL/Redis with automatic 03:30 AM IST expiry.
+4. Authenticate broker integration (**`ADMIN` role required**):
+   Sign in as an authenticated `ADMIN` user (via `/settings` or `GET http://localhost:5001/api/auth/upstox/start`, which enforces `requireAuth` + `requireRole('ADMIN')`) and complete Upstox authorization. The `/api/auth/upstox/callback` handler verifies single-use Redis OAuth state against CSRF, exchanges the code, encrypts the access token with AES-256-GCM, and persists it in PostgreSQL/Redis with automatic 03:30 AM IST expiry. Standard `USER` accounts see read-only broker status.
 5. Check status:
-   `GET http://localhost:5001/api/auth/upstox/status`
-6. Disconnect session:
-   `POST http://localhost:5001/api/auth/upstox/disconnect` (Requires Bearer JWT in `Authorization` header)
+   `GET http://localhost:5001/api/auth/upstox/status` (safe status check returning active/expiry state without exposing secrets)
+6. Disconnect session (**`ADMIN` role required**):
+   `POST http://localhost:5001/api/auth/upstox/disconnect` (Requires authenticated `ADMIN` JWT and `X-CSRF-Token` for cookie-authenticated sessions)
 
 ### 6. Instrument Master Ingestion (Milestone 3, Step 5)
 Download, parse, and synchronize official Upstox NSE & BSE equities and indices into PostgreSQL using the supported CLI script:
@@ -144,7 +145,7 @@ npm run ingest:instruments -- --limit=100
 npm run ingest:instruments -- --all
 ```
 
-> **Security Note**: HTTP administrative triggers (`/api/admin/instruments/*`) are explicitly disabled returning HTTP 503 pending full Role-Based Access Control (RBAC) in Milestone 4. The CLI script above is the primary supported manual ingestion mechanism.
+> **Security Note**: Legacy HTTP administrative ingestion triggers (`/api/admin/instruments/*`) remain intentionally disabled returning `HTTP 503 (ADMIN_API_DISABLED)` behind DB-authoritative `requireRole('ADMIN')` RBAC, while read-only ADMIN diagnostics (`/api/admin/monitoring/drift`, `/api/admin/system/summary`) are enabled for verified `ADMIN` users. The CLI script above remains the primary supported manual ingestion mechanism.
 
 ### 7. Stock Catalogue & Market REST APIs (Milestone 3, Step 6)
 All catalogue and market APIs deliver clean JSON payloads cached in Redis with deterministic query normalization and automatic fail-open PostgreSQL fallback:
@@ -207,7 +208,7 @@ npm run ingest:historical -- --all --dry-run --mock
   - **Idempotent Batch Persistence**: Batches upserts (250 records/batch) against PostgreSQL compound unique key `(stockId, timestamp, interval)`. Deduplicates within-batch duplicate timestamps safely.
   - **Audit & Status Logging**: Detailed per-stock and overall metrics recorded in `DataSourceLog` and `UPSTOX_HISTORICAL_INGESTION_SUMMARY`.
   - **Cache Invalidation**: Target stock prices cache in Redis is automatically invalidated upon successful persistence.
-  - **Upstox Authorization**: Live runs require an active Upstox access token obtained via `http://localhost:5001/api/auth/upstox/start`. If token is absent or expired, the tool fails safely with clear re-authorization instructions without fabricating prices.
+  - **Upstox Authorization**: Live runs require an active Upstox access token configured by an authenticated `ADMIN` via `/settings` or `GET http://localhost:5001/api/auth/upstox/start`. If token is absent or expired, the tool fails safely with clear re-authorization instructions without fabricating prices.
 
 
 ---
@@ -219,8 +220,20 @@ npm run ingest:historical -- --all --dry-run --mock
   - [x] Milestone 2: Relational Database Schema & Prisma Migrations (Verified: PostgreSQL 16 & Redis 7 live)
   - [x] Milestone 3: Real Market Data Integration (Upstox API V3 Provider) (Verified: Steps 1–7 Complete)
   - [x] Milestone 4: Python FastAPI Service & Health Verification (Verified)
-  - [x] Milestone 5: Market Intelligence & Technical Indicator Pipeline (Hardened & Pipeline-Verified; live DB/Redis integration suites via CI)
-  - [x] Milestone 6: High-Fidelity Fintech Market Dashboard (Implemented & UI/E2E-Verified)
-- [ ] **Phase 2: Technical & Fundamental Intelligence Engine**
-- [ ] **Phase 3: Explainable Machine Learning & Sentiment Analytics**
+  - [x] Milestone 5: Market Intelligence & Technical Indicator Pipeline (Verified via backend, ML & Redis suites)
+  - [x] Milestone 6: Fintech Market Dashboard, Quant Screener & SSE Streaming (Implemented & UI/E2E-Verified)
+- [x] **Phase 2: Technical, Fundamental & Strategy Intelligence Engine**
+  - [x] Milestone 1: Data Authenticity Cleanup, DB-Backed RBAC, Upstox OAuth Hardening & `/settings`
+  - [x] Milestone 2: Unified Explainable Recommendation Engine (`/recommendations`)
+  - [x] Milestone 3: Causal Walk-Forward Strategy Backtesting Engine (`/backtesting`)
+  - [x] Milestone 4: Company Fundamentals, Corporate Actions & Live Financial News (`/news`)
+  - [x] Milestone 5: Intelligent Technical Alerts & Persistent Notification Center (`/alerts`)
+- [ ] **Phase 3: Explainable ML, Sentiment & Research Intelligence**
+  - [x] Multi-Horizon Champion Inference (Logistic Regression, Random Forest, XGBoost) & TreeSHAP Attribution *(delivered in Phase 5C)*
+  - [x] Candlestick Pattern Recognition, Support/Resistance & Lexicon Sentiment Fusion *(delivered in Phase 5C & Phase 2)*
+  - [x] Feature Drift Telemetry & Quarantine Governance *(delivered in Phase 5C & Phase 2)*
+  - [ ] **AI Research Assistant** (`/assistant` conversational analysis / RAG workflow — **Deferred**)
 - [ ] **Phase 4: Watchlist, Portfolio & Paper Trading Simulation**
+  - [x] Persistent User Watchlists, Technical Alerts & Notification Center *(delivered in Phase 1 & Phase 2)*
+  - [ ] **Portfolio Analytics & Allocation Tracking** (`/portfolio` — **Deferred**)
+  - [ ] **Simulated Paper Trading Engine** (`/paper-trading` — **Deferred**)
