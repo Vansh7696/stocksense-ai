@@ -367,7 +367,7 @@ export default function AlertsPage() {
               </label>
               <input
                 type="number"
-                step="0.05"
+                step="any"
                 min="0.01"
                 required={!EVENT_ONLY_ALERT_TYPES.has(alertType)}
                 value={EVENT_ONLY_ALERT_TYPES.has(alertType) && !targetValue ? '1' : targetValue}
@@ -493,7 +493,8 @@ export default function AlertsPage() {
                           <div className="flex items-center gap-1.5">
                             <input
                               type="number"
-                              step="0.05"
+                              step="any"
+                              min="0.01"
                               value={editingValue}
                               onChange={(e) => setEditingValue(e.target.value)}
                               className="w-24 bg-fintech-surface border border-blue-500 rounded px-2 py-1 text-xs text-white"

@@ -158,10 +158,21 @@ test.describe('StockSense AI — Master E2E Browser Test Suite (Milestone 6D.3)'
   });
 
   // 18. Responsive Layout Flow
-  test('18. Renders cleanly on mobile viewports', async ({ page }) => {
+  test('18. Renders cleanly on mobile viewports without horizontal header overflow', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 667 });
     await page.goto('/');
     await expect(page.locator('h1:has-text("Indian Equity Intelligence")')).toBeVisible();
+    const homeOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth
+    );
+    expect(homeOverflow).toBeLessThanOrEqual(0);
+
+    await page.goto('/recommendations');
+    await expect(page.locator('h1:has-text("AI Explainable Recommendations")')).toBeVisible();
+    const recOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth
+    );
+    expect(recOverflow).toBeLessThanOrEqual(0);
   });
 
   // 19. Milestone 6: Technical Indicator Matrix & Chart Overlays
@@ -267,10 +278,41 @@ test.describe('StockSense AI — Master E2E Browser Test Suite (Milestone 6D.3)'
   });
 
   // 25. Phase 2 Milestone 5: Technical Alerts & Persistent Notification Center Inbox
-  test('25. Renders Notification Center Inbox and unread badge on Alerts page', async ({ page }) => {
+  test('25. Renders Notification Center Inbox, unread badge, and submits round-number alert rules', async ({ page }) => {
+    let createdPayload = null;
+    await page.route('**/api/stocks/search*', async (route) => {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: true, data: { results: [mockStockReliance] } }),
+      });
+    });
+    await page.route('**/api/alerts', async (route) => {
+      if (route.request().method() === 'POST') {
+        createdPayload = route.request().postDataJSON();
+        return route.fulfill({
+          status: 201,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            success: true,
+            data: { alert: { id: 'alert-round-1', stockId: 'st-rel', stock: { symbol: 'RELIANCE' }, ...createdPayload, isActive: true } },
+          }),
+        });
+      }
+      return route.fallback();
+    });
+
     await page.goto('/alerts');
     await expect(page.locator('text=NOTIFICATION CENTER INBOX')).toBeVisible();
     await expect(page.locator('text=RELIANCE RSI Overbought Alert')).toBeVisible();
     await expect(page.locator('button:has-text("Mark All Read")')).toBeVisible();
+
+    // Regression check: HTML5 min=0.01 must NOT trigger stepMismatch on round prices like 2400
+    await page.click('button:has-text("New Alert")');
+    await page.fill('main input[placeholder*="Search symbol"]', 'RELIANCE');
+    await page.click('main button:has-text("RELIANCE")');
+    await page.fill('main input[type="number"]', '2400');
+    await page.click('button:has-text("Save Alert Rule")');
+    await expect.poll(() => createdPayload?.targetValue).toBe(2400);
   });
 });

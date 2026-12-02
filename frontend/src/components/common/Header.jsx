@@ -119,9 +119,9 @@ export default function Header({ onOpenMobileNav, providerStatus }) {
   const isUpstoxActive = providerStatus?.active === true;
 
   return (
-    <header className="h-16 border-b border-fintech-border bg-fintech-card/90 backdrop-blur-md px-4 sm:px-6 flex items-center justify-between sticky top-0 z-30">
+    <header className="h-16 border-b border-fintech-border bg-fintech-card/90 backdrop-blur-md px-3 sm:px-6 flex items-center justify-between gap-2 sticky top-0 z-30">
       {/* Left: Mobile Nav Toggle & Market Session Status */}
-      <div className="flex items-center gap-3 sm:gap-4">
+      <div className="flex items-center gap-2 sm:gap-4 shrink-0">
         <button
           type="button"
           onClick={onOpenMobileNav}
@@ -167,9 +167,9 @@ export default function Header({ onOpenMobileNav, providerStatus }) {
       </div>
 
       {/* Center & Right: Typeahead Search & Profile */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2 sm:gap-3 min-w-0">
         {/* Global Stock Search Container */}
-        <div ref={searchContainerRef} className="relative w-48 sm:w-64 md:w-80">
+        <div ref={searchContainerRef} className="relative w-28 sm:w-64 md:w-80 shrink">
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
@@ -248,7 +248,7 @@ export default function Header({ onOpenMobileNav, providerStatus }) {
         </div>
 
         {/* User Profile / Auth Actions */}
-        <div className="flex items-center gap-2 pl-2 border-l border-fintech-border">
+        <div className="flex items-center gap-1.5 sm:gap-2 pl-1.5 sm:pl-2 border-l border-fintech-border shrink-0">
           {isAuthenticated && (
             <Link
               to="/alerts"
