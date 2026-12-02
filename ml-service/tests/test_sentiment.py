@@ -182,3 +182,28 @@ class TestSentimentAPIEndpoints:
         assert "fused_probabilities" in data
         assert "alignment" in data
         assert "alignment_description" in data
+
+    def test_summary_and_canonical_label_support(self):
+        """Verifies optional article summary contribution, canonical_label, and scoring_version."""
+        res = client.post(
+            "/api/sentiment/analyze",
+            json={
+                "symbol": "RELIANCE",
+                "headlines": [
+                    {
+                        "id": "sum-1",
+                        "title": "Reliance AGM scheduled next week",
+                        "summary": "Brokerages expect strong margin expansion and record high retail profit growth.",
+                        "source": "Reuters India",
+                        "published_at": "2026-12-01T08:00:00Z",
+                    }
+                ],
+            },
+        )
+        assert res.status_code == 200, res.text
+        body = res.json()
+        assert body["scoring_version"] == "ctx-sentiment-v2.0.0"
+        item = body["headlines"][0]
+        assert item["polarity"] > 0.15
+        assert item["label"] == "BULLISH"
+        assert item["canonical_label"] == "POSITIVE"

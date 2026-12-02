@@ -9,6 +9,7 @@ import {
   getDriftReport,
   getDataQualityReport,
   getIngestionTelemetry,
+  getRetrievalTelemetry,
 } from '../controllers/monitoring.controller.js';
 
 const router = Router();
@@ -19,5 +20,6 @@ router.get('/summary', getMonitoringSummary);
 router.get('/drift', getDriftReport);
 router.get('/quality', getDataQualityReport);
 router.get('/ingestion', getIngestionTelemetry);
+router.get('/retrieval', getRetrievalTelemetry);
 
 export default router;

@@ -11,15 +11,18 @@ import redisClient, { isRedisReady } from '../config/redis.js';
 import mlClientService from './mlClient.service.js';
 import cacheService from './cache.service.js';
 import { isMissingSchemaError } from './monitoring/prismaSchemaGuard.js';
+import contextualSentiment, {
+  buildContextualStockIndex,
+  scoreArticleContextually,
+  resolveDetailedSourceReliability,
+  normalizeToCanonicalSentimentLabel,
+  toLegacySentimentLabel,
+} from './sentiment/contextualSentiment.service.js';
+import { CONTEXTUAL_SENTIMENT_VERSION } from '../config/sentiment.config.js';
+import { recordSentimentProcessingMetrics } from './retrieval/groundedRetrieval.service.js';
 import logger from '../utils/logger.js';
 
 const NEWS_STALE_HOURS = Number(process.env.NEWS_STALE_HOURS || 48);
-
-const TRUSTED_SOURCE_WEIGHTS = [
-  { pattern: /reuters|nseindia|bseindia|sebi\.gov/i, weight: 0.95 },
-  { pattern: /economictimes|livemint|business-standard|moneycontrol|financialexpress|ndtvprofit/i, weight: 0.85 },
-  { pattern: /bloomberg|cnbctv18|thehindubusinessline/i, weight: 0.85 },
-];
 
 const LEGAL_SUFFIX_REGEX = /\b(limited|ltd|india|industries|corporation|corp|enterprises|bank)\b/gi;
 
@@ -91,8 +94,9 @@ export function parseRssOrAtomXml(xmlString, defaultSource = 'Financial RSS') {
 
     if (!title || !url || !isValidHttpUrl(url)) continue;
 
-    const parsedDate = rawDate ? new Date(rawDate) : new Date();
-    const publishedAt = Number.isNaN(parsedDate.getTime()) ? new Date() : parsedDate;
+    const parsedDate = rawDate ? new Date(rawDate) : null;
+    const missingOrInvalidDate = !parsedDate || Number.isNaN(parsedDate.getTime());
+    const publishedAt = missingOrInvalidDate ? new Date() : parsedDate;
 
     articles.push({
       title: title.slice(0, 512),
@@ -100,6 +104,7 @@ export function parseRssOrAtomXml(xmlString, defaultSource = 'Financial RSS') {
       url: url.slice(0, 1024),
       source: (sourceTag || defaultSource).slice(0, 128),
       publishedAt,
+      publishedAtMissing: missingOrInvalidDate,
       externalHash: computeArticleHash(url, title),
     });
   }
@@ -108,13 +113,7 @@ export function parseRssOrAtomXml(xmlString, defaultSource = 'Financial RSS') {
 }
 
 export function resolveSourceReliability(source = '', url = '') {
-  const haystack = `${source} ${url}`;
-  for (const entry of TRUSTED_SOURCE_WEIGHTS) {
-    if (entry.pattern.test(haystack)) {
-      return entry.weight;
-    }
-  }
-  return 0.60;
+  return resolveDetailedSourceReliability(source, url).reliability;
 }
 
 /**
@@ -204,6 +203,13 @@ export function associateArticleAndScoreRelevance(article, aliasIndex = [], expl
 
 export function formatNewsArticle(row) {
   if (!row) return null;
+  const polarityNum =
+    row.sentimentPolarity !== null && row.sentimentPolarity !== undefined
+      ? Number(row.sentimentPolarity)
+      : null;
+  const canonicalLabel = row.sentimentLabel
+    ? normalizeToCanonicalSentimentLabel(row.sentimentLabel, polarityNum ?? 0)
+    : null;
   return {
     id: row.id,
     stockId: row.stockId || null,
@@ -214,49 +220,80 @@ export function formatNewsArticle(row) {
     source: row.source,
     url: row.url,
     publishedAt: new Date(row.publishedAt).toISOString(),
-    sentimentPolarity: row.sentimentPolarity !== null && row.sentimentPolarity !== undefined ? Number(row.sentimentPolarity) : null,
-    sentimentLabel: row.sentimentLabel || null,
+    publishedAtMissing: Boolean(row.publishedAtMissing),
+    sentimentPolarity: polarityNum,
+    sentimentScore: polarityNum,
+    sentimentLabel: canonicalLabel,
+    legacySentimentLabel: canonicalLabel ? toLegacySentimentLabel(canonicalLabel) : null,
+    sentimentConfidence:
+      row.sentimentConfidence !== null && row.sentimentConfidence !== undefined
+        ? Number(row.sentimentConfidence)
+        : null,
     relevanceScore: row.relevanceScore !== null && row.relevanceScore !== undefined ? Number(row.relevanceScore) : null,
+    coverageType: row.coverageType || null,
     matchedTerms: row.matchedTerms || null,
     sourceReliability: row.sourceReliability !== null && row.sourceReliability !== undefined ? Number(row.sourceReliability) : null,
+    freshnessScore: row.freshnessScore !== null && row.freshnessScore !== undefined ? Number(row.freshnessScore) : null,
+    contextualScore: row.contextualScore !== null && row.contextualScore !== undefined ? Number(row.contextualScore) : null,
+    sentimentExplanation: row.sentimentExplanation || null,
+    scoringVersion: row.scoringVersion || null,
     fetchedAt: new Date(row.fetchedAt).toISOString(),
   };
 }
 
 /**
- * Deduplicates and persists validated news articles, enriching sentiment via FastAPI when reachable.
+ * Deduplicates and persists validated news articles, enriching contextual sentiment
+ * with per-article failure isolation, idempotent version tagging, and P2022 schema fallback.
  */
 export async function ingestArticles(rawArticles = [], { correlationId } = {}) {
   if (!Array.isArray(rawArticles) || rawArticles.length === 0) {
-    return { attempted: 0, insertedCount: 0, skippedDuplicates: 0 };
+    return { attempted: 0, insertedCount: 0, skippedDuplicates: 0, failedCount: 0 };
   }
 
   const normalized = [];
   const seenHashes = new Set();
+  let failedCount = 0;
 
   for (const item of rawArticles) {
-    if (!item?.title || !item?.url || !isValidHttpUrl(item.url)) continue;
-    const hash = item.externalHash || computeArticleHash(item.url, item.title);
-    if (seenHashes.has(hash)) continue;
-    seenHashes.add(hash);
+    try {
+      if (!item?.title || !item?.url || !isValidHttpUrl(item.url)) {
+        failedCount++;
+        continue;
+      }
+      const cleanTitle = contextualSentiment.sanitizeArticleText(String(item.title), 512);
+      if (!cleanTitle) {
+        failedCount++;
+        continue;
+      }
+      const hash = item.externalHash || computeArticleHash(item.url, cleanTitle);
+      if (seenHashes.has(hash)) continue;
+      seenHashes.add(hash);
 
-    const pubDate = item.publishedAt ? new Date(item.publishedAt) : new Date();
-    normalized.push({
-      stockId: item.stockId || null,
-      symbol: item.symbol ? String(item.symbol).toUpperCase().trim() : null,
-      title: String(item.title).trim().slice(0, 512),
-      summary: item.summary ? String(item.summary).trim().slice(0, 2000) : null,
-      source: String(item.source || 'Financial News').trim().slice(0, 128),
-      url: String(item.url).trim().slice(0, 1024),
-      externalHash: hash,
-      publishedAt: Number.isNaN(pubDate.getTime()) ? new Date() : pubDate,
-      sentimentPolarity: item.sentimentPolarity ?? null,
-      sentimentLabel: item.sentimentLabel ?? null,
-    });
+      const hasValidExplicitDate = Boolean(item.publishedAt) && !Number.isNaN(new Date(item.publishedAt).getTime());
+      const publishedAtMissing = Boolean(item.publishedAtMissing) || !hasValidExplicitDate;
+      const pubDate = hasValidExplicitDate ? new Date(item.publishedAt) : new Date();
+
+      normalized.push({
+        stockId: item.stockId || null,
+        symbol: item.symbol ? String(item.symbol).toUpperCase().trim() : null,
+        title: cleanTitle,
+        summary: item.summary ? contextualSentiment.sanitizeArticleText(String(item.summary), 2000) : null,
+        source: String(item.source || 'Financial News').trim().slice(0, 128),
+        url: String(item.url).trim().slice(0, 1024),
+        externalHash: hash,
+        publishedAt: pubDate,
+        publishedAtMissing,
+        sentimentPolarity: item.sentimentPolarity ?? null,
+        sentimentLabel: item.sentimentLabel ?? null,
+      });
+    } catch {
+      failedCount++;
+    }
   }
 
   if (normalized.length === 0) {
-    return { attempted: 0, insertedCount: 0, skippedDuplicates: 0 };
+    recordSentimentProcessingMetrics({ skipped: failedCount });
+    return { attempted: 0, insertedCount: 0, skippedDuplicates: 0, failedCount };
   }
 
   // Filter out existing URLs or externalHashes already persisted in PostgreSQL
@@ -277,15 +314,16 @@ export async function ingestArticles(rawArticles = [], { correlationId } = {}) {
   );
 
   if (fresh.length === 0) {
+    recordSentimentProcessingMetrics({ skipped: normalized.length });
     return {
       attempted: normalized.length,
       insertedCount: 0,
       skippedDuplicates: normalized.length,
+      failedCount,
     };
   }
 
-  // Resolve symbol & company alias -> stockId links + relevance & source reliability scoring.
-  // Order NSE / non-numeric canonical equity tickers ahead of BSE numeric scrip codes.
+  // Resolve symbol, company alias, and sector metadata -> canonical NSE-prioritized index
   const rawActiveStocks = await prisma.stock.findMany({
     where: { isActive: true, instrumentType: 'EQUITY' },
     orderBy: [{ exchange: { code: 'desc' } }, { symbol: 'asc' }],
@@ -293,35 +331,21 @@ export async function ingestArticles(rawArticles = [], { correlationId } = {}) {
       id: true,
       symbol: true,
       companyName: true,
+      sector: true,
+      industry: true,
       exchange: { select: { code: true } },
     },
     take: 6000,
   });
-  const activeStocks = [...rawActiveStocks].sort((a, b) => {
-    const aNse = a.exchange?.code === 'NSE' ? 0 : 1;
-    const bNse = b.exchange?.code === 'NSE' ? 0 : 1;
-    if (aNse !== bNse) return aNse - bNse;
-    const aNum = /^\d+$/.test(a.symbol) ? 1 : 0;
-    const bNum = /^\d+$/.test(b.symbol) ? 1 : 0;
-    return aNum - bNum;
-  });
-  const symbolToId = new Map();
-  for (const s of activeStocks) {
-    if (!symbolToId.has(s.symbol)) symbolToId.set(s.symbol, s.id);
-  }
-  const aliasIndex = buildStockAliasIndex(activeStocks);
-
-  for (const item of fresh) {
-    const assoc = associateArticleAndScoreRelevance(item, aliasIndex, symbolToId);
-    item.stockId = assoc.stockId;
-    item.symbol = assoc.symbol;
-    item.relevanceScore = assoc.relevanceScore;
-    item.matchedTerms = assoc.matchedTerms;
-    item.sourceReliability = assoc.sourceReliability;
+  const contextualIndex = buildContextualStockIndex(rawActiveStocks);
+  const symbolToStock = new Map();
+  for (const s of rawActiveStocks) {
+    if (!symbolToStock.has(s.symbol)) symbolToStock.set(s.symbol, s);
   }
 
-  // Best-effort ML sentiment scoring for articles missing precomputed sentiment
+  // Best-effort ML base sentiment scoring for articles missing precomputed polarity
   const needSentiment = fresh.filter((a) => a.sentimentPolarity === null);
+  const mlScoreMap = new Map();
   if (needSentiment.length > 0) {
     try {
       const mlRes = await mlClientService.analyzeSentiment(
@@ -329,6 +353,7 @@ export async function ingestArticles(rawArticles = [], { correlationId } = {}) {
         needSentiment.map((a, idx) => ({
           id: `art-${idx}`,
           title: a.title,
+          summary: a.summary || undefined,
           source: a.source,
           published_at: a.publishedAt.toISOString(),
         })),
@@ -337,45 +362,131 @@ export async function ingestArticles(rawArticles = [], { correlationId } = {}) {
       if (Array.isArray(mlRes?.headlines)) {
         mlRes.headlines.forEach((scored, idx) => {
           if (needSentiment[idx]) {
-            needSentiment[idx].sentimentPolarity = scored.polarity;
-            needSentiment[idx].sentimentLabel = scored.label;
+            mlScoreMap.set(needSentiment[idx].externalHash, scored);
           }
         });
       }
     } catch (err) {
-      logger.warn('News sentiment enrichment skipped (ML unavailable):', { error: err.message });
+      logger.warn('ML sentiment unavailable during ingest; using deterministic contextual fallback:', {
+        error: err.message,
+      });
     }
   }
 
-  let created;
-  try {
-    created = await prisma.newsArticle.createMany({
-      data: fresh,
-      skipDuplicates: true,
-    });
-  } catch (err) {
-    if (isMissingSchemaError(err)) {
-      // Fallback safely before Milestone 1 migration is applied to stocksense_db
-      const legacyRows = fresh.map(({ relevanceScore: _r, matchedTerms: _m, sourceReliability: _s, ...rest }) => rest);
+  const evaluatedRows = [];
+  let insufficientCount = 0;
+  for (const item of fresh) {
+    try {
+      const mlScored =
+        item.sentimentPolarity !== null
+          ? { polarity: Number(item.sentimentPolarity), label: item.sentimentLabel }
+          : (mlScoreMap.get(item.externalHash) || null);
+
+      const explicitStock = item.symbol ? symbolToStock.get(item.symbol) || null : null;
+      const ctx = scoreArticleContextually(item, {
+        mlScore: mlScored,
+        stockIndex: contextualIndex,
+        targetStock: explicitStock,
+      });
+
+      if (ctx.coverageType === 'UNRELATED' || !item.summary) {
+        insufficientCount++;
+      }
+
+      evaluatedRows.push({
+        stockId: item.stockId || ctx.stockId,
+        symbol: item.symbol || ctx.symbol,
+        title: item.title,
+        summary: item.summary,
+        source: item.source,
+        url: item.url,
+        externalHash: item.externalHash,
+        publishedAt: item.publishedAt,
+        publishedAtMissing: item.publishedAtMissing,
+        sentimentPolarity: ctx.sentimentScore,
+        sentimentLabel: ctx.sentimentLabel,
+        sentimentConfidence: ctx.confidence,
+        relevanceScore: ctx.relevanceScore,
+        coverageType: ctx.coverageType,
+        matchedTerms: ctx.matchedTerms,
+        sourceReliability: ctx.sourceReliability,
+        freshnessScore: ctx.freshnessScore,
+        contextualScore: ctx.contextualScore,
+        sentimentExplanation: ctx.explanation,
+        scoringVersion: ctx.scoringVersion,
+        scoredAt: new Date(),
+      });
+    } catch (itemErr) {
+      failedCount++;
+      logger.warn('Per-article contextual scoring skipped item:', { error: itemErr.message });
+    }
+  }
+
+  let created = { count: 0 };
+  if (evaluatedRows.length > 0) {
+    try {
       created = await prisma.newsArticle.createMany({
-        data: legacyRows,
+        data: evaluatedRows,
         skipDuplicates: true,
       });
-    } else {
-      throw err;
+    } catch (err) {
+      if (isMissingSchemaError(err)) {
+        // Strip M2/M1 additive columns cleanly if DB schema hasn't applied latest migration yet
+        const legacyRows = evaluatedRows.map(
+          ({
+            publishedAtMissing: _pm,
+            sentimentConfidence: _sc,
+            coverageType: _ct,
+            freshnessScore: _fs,
+            contextualScore: _cs,
+            sentimentExplanation: _se,
+            scoringVersion: _sv,
+            scoredAt: _sa,
+            ...m1Rest
+          }) => m1Rest
+        );
+        try {
+          created = await prisma.newsArticle.createMany({
+            data: legacyRows,
+            skipDuplicates: true,
+          });
+        } catch (err2) {
+          if (isMissingSchemaError(err2)) {
+            const baseRows = legacyRows.map(
+              ({ relevanceScore: _r, matchedTerms: _m, sourceReliability: _s, ...base }) => base
+            );
+            created = await prisma.newsArticle.createMany({
+              data: baseRows,
+              skipDuplicates: true,
+            });
+          } else {
+            throw err2;
+          }
+        }
+      } else {
+        throw err;
+      }
     }
   }
 
+  recordSentimentProcessingMetrics({
+    processed: created.count,
+    skipped: normalized.length - evaluatedRows.length + (evaluatedRows.length - created.count),
+    insufficient: insufficientCount,
+  });
+
   if (created.count > 0) {
-    await cacheService
-      .invalidatePattern(cacheService.buildKey('stocks:sentiment', '*'))
-      .catch(() => {});
+    await Promise.all([
+      cacheService.invalidatePattern(cacheService.buildKey('stocks:sentiment', '*')),
+      cacheService.invalidatePattern(cacheService.buildKey('news:search', '*')),
+    ]).catch(() => {});
   }
 
   return {
     attempted: normalized.length,
     insertedCount: created.count,
-    skippedDuplicates: normalized.length - created.count,
+    skippedDuplicates: normalized.length - evaluatedRows.length + (evaluatedRows.length - created.count),
+    failedCount,
   };
 }
 
@@ -498,8 +609,13 @@ export async function listNewsArticles({
     where.symbol = String(symbol).toUpperCase().trim();
   }
 
-  if (sentimentLabel && ['BULLISH', 'BEARISH', 'NEUTRAL'].includes(String(sentimentLabel).toUpperCase())) {
-    where.sentimentLabel = String(sentimentLabel).toUpperCase();
+  if (sentimentLabel) {
+    const up = String(sentimentLabel).toUpperCase().trim();
+    if (['BULLISH', 'BEARISH', 'NEUTRAL', 'POSITIVE', 'NEGATIVE'].includes(up)) {
+      const canonical = normalizeToCanonicalSentimentLabel(up);
+      const legacy = toLegacySentimentLabel(canonical);
+      where.sentimentLabel = { in: Array.from(new Set([canonical, legacy])) };
+    }
   }
 
   let rows;
@@ -565,6 +681,7 @@ export async function getPersistedHeadlinesForStock(stockId, symbol, limit = 15)
     select: {
       id: true,
       title: true,
+      summary: true,
       source: true,
       publishedAt: true,
     },
@@ -573,9 +690,116 @@ export async function getPersistedHeadlinesForStock(stockId, symbol, limit = 15)
   return rows.map((r) => ({
     id: r.id,
     title: r.title,
+    summary: r.summary || undefined,
     source: r.source,
     published_at: new Date(r.publishedAt).toISOString(),
   }));
+}
+
+export async function getPersistedArticlesForStock(stockId, symbol, limit = 50) {
+  const safeLimit = Math.max(1, Math.min(200, Number(limit) || 50));
+  const where = {
+    OR: [
+      ...(stockId ? [{ stockId }] : []),
+      ...(symbol ? [{ symbol: String(symbol).toUpperCase() }] : []),
+    ],
+  };
+
+  try {
+    return await prisma.newsArticle.findMany({
+      where,
+      orderBy: [{ publishedAt: 'desc' }, { fetchedAt: 'desc' }],
+      take: safeLimit,
+      include: {
+        stock: { select: { id: true, symbol: true, companyName: true, sector: true, industry: true } },
+      },
+    });
+  } catch (err) {
+    if (isMissingSchemaError(err)) {
+      return prisma.newsArticle.findMany({
+        where,
+        orderBy: [{ publishedAt: 'desc' }, { fetchedAt: 'desc' }],
+        take: safeLimit,
+        select: {
+          id: true,
+          stockId: true,
+          symbol: true,
+          title: true,
+          summary: true,
+          source: true,
+          url: true,
+          externalHash: true,
+          publishedAt: true,
+          sentimentPolarity: true,
+          sentimentLabel: true,
+          fetchedAt: true,
+          stock: { select: { id: true, symbol: true, companyName: true } },
+        },
+      });
+    }
+    throw err;
+  }
+}
+
+/**
+ * Idempotently recomputes contextual sentiment on persisted articles needing current scoringVersion.
+ */
+export async function recomputeStaleArticleSentiments({ batchSize = 50, force = false } = {}) {
+  const safeBatch = Math.max(1, Math.min(200, Number(batchSize) || 50));
+  let candidates = [];
+  try {
+    candidates = await prisma.newsArticle.findMany({
+      where: force ? {} : { OR: [{ scoringVersion: null }, { scoringVersion: { not: CONTEXTUAL_SENTIMENT_VERSION } }] },
+      orderBy: { publishedAt: 'desc' },
+      take: safeBatch,
+      include: { stock: { select: { id: true, symbol: true, companyName: true, sector: true, industry: true } } },
+    });
+  } catch (err) {
+    if (isMissingSchemaError(err)) {
+      return { status: 'PENDING_MIGRATION', updatedCount: 0, skippedCount: 0 };
+    }
+    throw err;
+  }
+
+  let updatedCount = 0;
+  let skippedCount = 0;
+  for (const row of candidates) {
+    if (!force && row.scoringVersion === CONTEXTUAL_SENTIMENT_VERSION) {
+      skippedCount++;
+      continue;
+    }
+    const ctx = scoreArticleContextually(row, {
+      mlScore:
+        row.sentimentPolarity !== null && row.sentimentPolarity !== undefined
+          ? { polarity: Number(row.sentimentPolarity), label: row.sentimentLabel }
+          : null,
+      targetStock: row.stock || null,
+    });
+    await prisma.newsArticle.update({
+      where: { id: row.id },
+      data: {
+        sentimentPolarity: ctx.sentimentScore,
+        sentimentLabel: ctx.sentimentLabel,
+        sentimentConfidence: ctx.confidence,
+        relevanceScore: ctx.relevanceScore,
+        coverageType: ctx.coverageType,
+        matchedTerms: ctx.matchedTerms,
+        sourceReliability: ctx.sourceReliability,
+        freshnessScore: ctx.freshnessScore,
+        contextualScore: ctx.contextualScore,
+        sentimentExplanation: ctx.explanation,
+        scoringVersion: ctx.scoringVersion,
+        scoredAt: new Date(),
+      },
+    });
+    updatedCount++;
+  }
+
+  recordSentimentProcessingMetrics({ processed: updatedCount, skipped: skippedCount });
+  if (updatedCount > 0) {
+    await cacheService.invalidatePattern(cacheService.buildKey('stocks:sentiment', '*')).catch(() => {});
+  }
+  return { status: 'SUCCESS', scoringVersion: CONTEXTUAL_SENTIMENT_VERSION, updatedCount, skippedCount };
 }
 
 export async function getNewsFreshnessSummary(prismaClient = prisma, referenceNow = new Date()) {
@@ -636,5 +860,7 @@ export default {
   syncConfiguredNewsFeeds,
   listNewsArticles,
   getPersistedHeadlinesForStock,
+  getPersistedArticlesForStock,
+  recomputeStaleArticleSentiments,
   getNewsFreshnessSummary,
 };

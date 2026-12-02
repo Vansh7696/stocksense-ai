@@ -350,27 +350,38 @@ model CorporateAction {
 }
 
 model NewsArticle {
-  id                String   @id @default(uuid())
-  stockId           String?
-  symbol            String?  @db.VarChar(32)
-  title             String   @db.VarChar(512)
-  summary           String?  @db.Text
-  source            String   @db.VarChar(128)
-  url               String   @unique @db.VarChar(1024)
-  externalHash      String   @unique @db.VarChar(64)
-  publishedAt       DateTime @db.Timestamptz(3)
-  sentimentPolarity Decimal? @db.Decimal(6, 4)
-  sentimentLabel    String?  @db.VarChar(16)
-  relevanceScore    Decimal? @db.Decimal(5, 4)
-  matchedTerms      Json?
-  sourceReliability Decimal? @db.Decimal(5, 4)
-  fetchedAt         DateTime @default(now()) @db.Timestamptz(3)
+  id                   String    @id @default(uuid())
+  stockId              String?
+  symbol               String?   @db.VarChar(32)
+  title                String    @db.VarChar(512)
+  summary              String?   @db.Text
+  source               String    @db.VarChar(128)
+  url                  String    @unique @db.VarChar(1024)
+  externalHash         String    @unique @db.VarChar(64)
+  publishedAt          DateTime  @db.Timestamptz(3)
+  publishedAtMissing   Boolean   @default(false)
+  sentimentPolarity    Decimal?  @db.Decimal(6, 4)
+  sentimentLabel       String?   @db.VarChar(16)
+  sentimentConfidence  Decimal?  @db.Decimal(5, 4)
+  relevanceScore       Decimal?  @db.Decimal(5, 4)
+  coverageType         String?   @db.VarChar(24)
+  matchedTerms         Json?
+  sourceReliability    Decimal?  @db.Decimal(5, 4)
+  freshnessScore       Decimal?  @db.Decimal(5, 4)
+  contextualScore      Decimal?  @db.Decimal(6, 4)
+  sentimentExplanation String?   @db.VarChar(512)
+  scoringVersion       String?   @db.VarChar(32)
+  scoredAt             DateTime? @db.Timestamptz(3)
+  fetchedAt            DateTime  @default(now()) @db.Timestamptz(3)
 
-  stock             Stock?   @relation(fields: [stockId], references: [id], onDelete: SetNull)
+  stock                Stock?    @relation(fields: [stockId], references: [id], onDelete: SetNull)
 
   @@index([stockId, publishedAt(sort: Desc)])
   @@index([symbol, publishedAt(sort: Desc)])
   @@index([publishedAt(sort: Desc)])
+  @@index([sentimentLabel, publishedAt(sort: Desc)])
+  @@index([contextualScore, publishedAt(sort: Desc)])
+  @@index([scoringVersion])
   @@map("news_articles")
 }
 

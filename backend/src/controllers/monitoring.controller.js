@@ -7,6 +7,8 @@ import dataQualityService from '../services/monitoring/dataQuality.service.js';
 import ingestionMonitorService from '../services/monitoring/ingestionMonitor.service.js';
 import fundamentalsService from '../services/fundamentals.service.js';
 import newsService from '../services/news.service.js';
+import { getIntelligenceTelemetrySnapshot } from '../services/retrieval/groundedRetrieval.service.js';
+import { createLlmAdapter } from '../services/retrieval/llmAdapter.js';
 import prisma from '../config/prisma.js';
 import { AppError } from '../middleware/errorHandler.js';
 
@@ -53,6 +55,10 @@ export async function getMonitoringSummary(req, res, next) {
           recentLogsCount: ingestion.totalLogsReturned,
           failedJobsCount: ingestion.failedJobsCount,
           recentLogs: ingestion.ingestionLogs.slice(0, 5),
+        },
+        intelligence: {
+          ...getIntelligenceTelemetrySnapshot(),
+          llmAdapter: createLlmAdapter().getStatus(),
         },
       },
       meta: {
@@ -238,6 +244,44 @@ export async function syncFundamentalsHandler(req, res, next) {
   }
 }
 
+export async function getRetrievalTelemetry(req, res, next) {
+  try {
+    return res.status(200).json({
+      success: true,
+      data: {
+        ...getIntelligenceTelemetrySnapshot(),
+        llmAdapter: createLlmAdapter().getStatus(),
+        checkedAt: new Date().toISOString(),
+      },
+      meta: {
+        correlationId: req.correlationId,
+        timestamp: new Date().toISOString(),
+      },
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+export async function recomputeSentimentHandler(req, res, next) {
+  try {
+    const force = req.body?.force === true || req.query.force === 'true';
+    const batchSize = req.body?.batchSize ? Number(req.body.batchSize) : 50;
+    const result = await newsService.recomputeStaleArticleSentiments({ batchSize, force });
+
+    return res.status(200).json({
+      success: true,
+      data: result,
+      meta: {
+        correlationId: req.correlationId,
+        timestamp: new Date().toISOString(),
+      },
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
 export default {
   getMonitoringSummary,
   getDriftReport,
@@ -246,4 +290,6 @@ export default {
   runDataQualityAuditHandler,
   getIngestionTelemetry,
   syncFundamentalsHandler,
+  getRetrievalTelemetry,
+  recomputeSentimentHandler,
 };

@@ -332,7 +332,13 @@ export async function triggerManualMarketSync(options = {}) {
  * Enqueues a non-OHLCV data-intelligence or feed-sync background job onto MarketDataQueue.
  */
 export async function addMonitoringJob(jobName, payload = {}, options = {}) {
-  const allowed = ['sync-news-feeds', 'sync-fundamentals', 'evaluate-drift', 'audit-data-quality'];
+  const allowed = [
+    'sync-news-feeds',
+    'sync-fundamentals',
+    'evaluate-drift',
+    'audit-data-quality',
+    'recompute-contextual-sentiment',
+  ];
   if (!allowed.includes(jobName)) {
     throw new Error(`Unsupported monitoring job type: ${jobName}`);
   }
@@ -356,6 +362,10 @@ export function buildMarketDataProcessor({
     if (job?.name === 'sync-news-feeds') {
       const { default: newsService } = await import('../services/news.service.js');
       return newsService.syncConfiguredNewsFeeds(job.data || {});
+    }
+    if (job?.name === 'recompute-contextual-sentiment') {
+      const { default: newsService } = await import('../services/news.service.js');
+      return newsService.recomputeStaleArticleSentiments(job.data || {});
     }
     if (job?.name === 'sync-fundamentals') {
       const { default: fundamentalsService } = await import('../services/fundamentals.service.js');

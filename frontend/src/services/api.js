@@ -476,4 +476,24 @@ export async function syncFundamentalsApi(force = false) {
   return api.post('/admin/fundamentals/sync', { force });
 }
 
+// -------------------------------------------------------------
+// Phase 3 Milestone 2: Contextual Sentiment & Grounded Retrieval
+// -------------------------------------------------------------
+
+export async function searchNewsApi(params = {}, options = {}) {
+  return api.get('/news/search', { params, ...options });
+}
+
+export async function getStockEvidenceApi(id, params = {}, options = {}) {
+  return fetchStockSubresource(id, 'evidence', params, options);
+}
+
+export async function getRetrievalTelemetryApi() {
+  return api.get('/monitoring/retrieval');
+}
+
+export async function recomputeContextualSentimentApi(payload = {}) {
+  return api.post('/admin/news/recompute-sentiment', payload);
+}
+
 export default api;

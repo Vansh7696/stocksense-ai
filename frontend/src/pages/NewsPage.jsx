@@ -9,14 +9,15 @@ import {
   ArrowUpRight,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { getNewsFeedApi, syncNewsFeedsApi } from '../services/api';
+import { getNewsFeedApi, searchNewsApi, syncNewsFeedsApi } from '../services/api';
 import { Card, Badge, Button } from '../components/ui';
 
-const SENTIMENT_FILTERS = ['ALL', 'BULLISH', 'BEARISH', 'NEUTRAL'];
+const SENTIMENT_FILTERS = ['ALL', 'POSITIVE', 'NEGATIVE', 'NEUTRAL'];
 
 function getSentimentBadgeVariant(label) {
-  if (label === 'BULLISH') return 'bullish';
-  if (label === 'BEARISH') return 'bearish';
+  const up = String(label || '').toUpperCase();
+  if (up === 'BULLISH' || up === 'POSITIVE') return 'bullish';
+  if (up === 'BEARISH' || up === 'NEGATIVE') return 'bearish';
   return 'neutral';
 }
 
@@ -38,6 +39,7 @@ export default function NewsPage() {
   const isAdmin = String(user?.role || '').toUpperCase() === 'ADMIN';
 
   const [symbol, setSymbol] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
   const [sentimentFilter, setSentimentFilter] = useState('ALL');
   const [newsState, setNewsState] = useState({ status: 'UNAVAILABLE', hasData: false, articles: [] });
   const [loading, setLoading] = useState(true);
@@ -49,18 +51,52 @@ export default function NewsPage() {
     setLoading(true);
     setError(null);
     try {
-      const res = await getNewsFeedApi({
-        ...(symbol.trim() ? { symbol: symbol.trim().toUpperCase() } : {}),
-        ...(sentimentFilter !== 'ALL' ? { sentiment: sentimentFilter } : {}),
-        limit: 40,
-      });
-      setNewsState(res?.data || { status: 'UNAVAILABLE', hasData: false, articles: [] });
+      const hasQuery = searchQuery.trim().length > 0;
+      if (hasQuery) {
+        const res = await searchNewsApi({
+          q: searchQuery.trim(),
+          ...(symbol.trim() ? { symbol: symbol.trim().toUpperCase() } : {}),
+          ...(sentimentFilter !== 'ALL' ? { sentiment: sentimentFilter } : {}),
+          limit: 40,
+        });
+        const d = res?.data || {};
+        setNewsState({
+          status: d.status || 'UNAVAILABLE',
+          evidenceStatus: d.evidenceStatus || null,
+          hasData: Array.isArray(d.results) && d.results.length > 0,
+          message: d.message || null,
+          articles: Array.isArray(d.results)
+            ? d.results.map((r) => ({
+                id: r.articleId,
+                symbol: r.canonicalSymbol,
+                title: r.headline,
+                summary: r.excerpt,
+                source: r.source,
+                url: r.url,
+                publishedAt: r.publishedAt,
+                sentimentPolarity: r.sentimentScore,
+                sentimentLabel: r.sentimentLabel,
+                relevanceScore: r.relevanceScore,
+                sourceReliability: r.sourceReliability,
+                retrievalScore: r.retrievalScore,
+                contextualScore: r.contextualScore,
+              }))
+            : [],
+        });
+      } else {
+        const res = await getNewsFeedApi({
+          ...(symbol.trim() ? { symbol: symbol.trim().toUpperCase() } : {}),
+          ...(sentimentFilter !== 'ALL' ? { sentiment: sentimentFilter } : {}),
+          limit: 40,
+        });
+        setNewsState(res?.data || { status: 'UNAVAILABLE', hasData: false, articles: [] });
+      }
     } catch (err) {
       setError(err?.message || 'Failed to load financial news feed.');
     } finally {
       setLoading(false);
     }
-  }, [symbol, sentimentFilter]);
+  }, [symbol, searchQuery, sentimentFilter]);
 
   useEffect(() => {
     loadNews();
@@ -122,15 +158,27 @@ export default function NewsPage() {
 
       {/* Filter Controls */}
       <Card className="p-4 bg-fintech-card border border-fintech-border flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-900 border border-fintech-border w-full sm:w-72">
-          <Search className="w-4 h-4 text-slate-400" />
-          <input
-            type="text"
-            value={symbol}
-            onChange={(e) => setSymbol(e.target.value)}
-            placeholder="Filter by ticker (e.g. RELIANCE)..."
-            className="w-full bg-transparent text-sm text-white font-mono placeholder-slate-500 focus:outline-none"
-          />
+        <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+          <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-900 border border-fintech-border w-full sm:w-56">
+            <Search className="w-4 h-4 text-slate-400" />
+            <input
+              type="text"
+              value={symbol}
+              onChange={(e) => setSymbol(e.target.value)}
+              placeholder="Ticker (e.g. RELIANCE)..."
+              className="w-full bg-transparent text-sm text-white font-mono placeholder-slate-500 focus:outline-none"
+            />
+          </div>
+          <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-900 border border-fintech-border w-full sm:w-64">
+            <Search className="w-4 h-4 text-cyan-400" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Grounded evidence search..."
+              className="w-full bg-transparent text-sm text-white font-mono placeholder-slate-500 focus:outline-none"
+            />
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -192,8 +240,24 @@ export default function NewsPage() {
                       </Link>
                     )}
                     <span className="text-xs font-mono text-slate-400">
-                      {article.source} • {new Date(article.publishedAt).toLocaleString('en-IN')}
+                      {article.source} •{' '}
+                      {article.publishedAt ? new Date(article.publishedAt).toLocaleString('en-IN') : 'Timestamp unavailable'}
                     </span>
+                    {article.relevanceScore !== null && article.relevanceScore !== undefined && (
+                      <Badge variant="neutral" size="xs" mono>
+                        REL {Math.round(Number(article.relevanceScore) * 100)}%
+                      </Badge>
+                    )}
+                    {article.sourceReliability !== null && article.sourceReliability !== undefined && (
+                      <Badge variant="neutral" size="xs" mono>
+                        SRC {Math.round(Number(article.sourceReliability) * 100)}%
+                      </Badge>
+                    )}
+                    {article.retrievalScore !== null && article.retrievalScore !== undefined && (
+                      <Badge variant="info" size="xs" mono>
+                        MATCH {Math.round(Number(article.retrievalScore) * 100)}%
+                      </Badge>
+                    )}
                   </div>
                   <h2 className="text-base font-semibold text-white leading-snug">{article.title}</h2>
                 </div>

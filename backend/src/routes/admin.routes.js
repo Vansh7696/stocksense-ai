@@ -10,6 +10,7 @@ import {
   runDataQualityAuditHandler,
   getIngestionTelemetry,
   syncFundamentalsHandler,
+  recomputeSentimentHandler,
 } from '../controllers/monitoring.controller.js';
 
 const router = Router();
@@ -130,6 +131,12 @@ router.get('/monitoring/ingestion', requireAuth, requireRole('ADMIN'), getIngest
  * Syncs fundamentals snapshots from FUNDAMENTALS_FEED_URL if configured (ADMIN + CSRF).
  */
 router.post('/fundamentals/sync', requireAuth, requireRole('ADMIN'), csrfProtection, syncFundamentalsHandler);
+
+/**
+ * POST /api/admin/news/recompute-sentiment
+ * Idempotently recalculates contextual sentiment on articles lacking current scoringVersion (ADMIN + CSRF).
+ */
+router.post('/news/recompute-sentiment', requireAuth, requireRole('ADMIN'), csrfProtection, recomputeSentimentHandler);
 
 /**
  * GET /api/admin/system/summary
