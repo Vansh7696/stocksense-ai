@@ -91,11 +91,39 @@ describe('Phase 5C.9: Backend Market Sentiment API Integration Tests', () => {
       return;
     }
 
-    // Mock ML client responses
+    // Mock ML client responses and DB candle window (>= 200 bars required for authentic fusion)
     const originalGetSummary = mlClientService.getSentimentSummary;
+    const originalPredictMulti = mlClientService.predictMultiHorizon;
     const originalFuse = mlClientService.fusePredictionWithSentiment;
+    const originalFindMany = prisma.historicalPrice.findMany;
 
-    mlClientService.getSentimentSummary = async () => mockSentimentSummary;
+    const syntheticCandles = Array.from({ length: 210 }, (_, idx) => {
+      const dt = new Date(Date.UTC(2025, 0, 1 + idx));
+      return {
+        timestamp: dt,
+        open: 2800 + idx * 0.5,
+        high: 2810 + idx * 0.5,
+        low: 2790 + idx * 0.5,
+        close: 2805 + idx * 0.5,
+        volume: 1000000n,
+      };
+    }).reverse();
+
+    prisma.historicalPrice.findMany = async () => syntheticCandles;
+    mlClientService.getSentimentSummary = async () => ({
+      ...mockSentimentSummary,
+      status: 'AVAILABLE',
+      data_freshness: 'LIVE',
+      is_synthetic: false,
+    });
+    mlClientService.predictMultiHorizon = async () => ({
+      predictions: {
+        1: {
+          horizon: 1,
+          probabilities: { DOWN: 0.2, NEUTRAL: 0.35, UP: 0.45 },
+        },
+      },
+    });
     mlClientService.fusePredictionWithSentiment = async () => mockFusionResult;
 
     try {
@@ -113,6 +141,8 @@ describe('Phase 5C.9: Backend Market Sentiment API Integration Tests', () => {
       assert.equal(res.status, 200);
       assert.equal(res.body.success, true);
       assert.equal(res.body.data.symbol, 'RELIANCE');
+      assert.equal(res.body.data.status, 'AVAILABLE');
+      assert.equal(res.body.data.hasData, true);
       assert.equal(res.body.data.overallLabel, 'BULLISH');
       assert.equal(res.body.data.overallPolarity, 0.425);
       assert.equal(res.body.data.sampleCount, 3);
@@ -129,7 +159,9 @@ describe('Phase 5C.9: Backend Market Sentiment API Integration Tests', () => {
       assert.equal(resCached.status, 200);
       assert.equal(resCached.body.meta.cached, true);
     } finally {
+      prisma.historicalPrice.findMany = originalFindMany;
       mlClientService.getSentimentSummary = originalGetSummary;
+      mlClientService.predictMultiHorizon = originalPredictMulti;
       mlClientService.fusePredictionWithSentiment = originalFuse;
     }
   });
@@ -162,6 +194,112 @@ describe('Phase 5C.9: Backend Market Sentiment API Integration Tests', () => {
       assert.equal(res.body.error.code, 'ML_SERVICE_UNAVAILABLE');
     } finally {
       mlClientService.getSentimentSummary = originalGetSummary;
+    }
+  });
+
+  test('4. GET /api/stocks/:id/sentiment returns honest UNAVAILABLE state without caching when headlines=0', async (t) => {
+    if (!relianceStock) {
+      t.skip('Database record for RELIANCE not found');
+      return;
+    }
+
+    const originalGetSummary = mlClientService.getSentimentSummary;
+    let fuseCalled = false;
+    const originalFuse = mlClientService.fusePredictionWithSentiment;
+    mlClientService.fusePredictionWithSentiment = async () => {
+      fuseCalled = true;
+      return mockFusionResult;
+    };
+    mlClientService.getSentimentSummary = async () => ({
+      symbol: 'RELIANCE',
+      overall_polarity: 0,
+      overall_label: 'NEUTRAL',
+      confidence: 0,
+      sample_count: 0,
+      bullish_ratio: 0,
+      bearish_ratio: 0,
+      neutral_ratio: 0,
+      headlines: [],
+      status: 'UNAVAILABLE',
+      data_freshness: 'UNAVAILABLE',
+      is_synthetic: false,
+      message: 'No verified live or persisted financial news headlines available for this symbol.',
+      analyzed_at_utc: new Date().toISOString(),
+    });
+
+    try {
+      const cacheKey = cacheService.buildKey(
+        'stocks:sentiment',
+        `${relianceStock.id}:${relianceStock.exchange.code}:h5`
+      );
+      await cacheService.del(cacheKey);
+
+      const res = await request(app)
+        .get(`/api/stocks/${relianceStock.id}/sentiment?horizon=5`)
+        .set('Authorization', `Bearer ${validAuthToken}`);
+
+      assert.equal(res.status, 200);
+      assert.equal(res.body.data.status, 'UNAVAILABLE');
+      assert.equal(res.body.data.hasData, false);
+      assert.equal(res.body.data.sampleCount, 0);
+      assert.equal(res.body.data.fusion, null);
+      assert.equal(res.body.data.isSynthetic, false);
+      assert.equal(fuseCalled, false);
+
+      // Should NOT cache unavailable response
+      const resSecond = await request(app)
+        .get(`/api/stocks/${relianceStock.id}/sentiment?horizon=5`)
+        .set('Authorization', `Bearer ${validAuthToken}`);
+      assert.equal(resSecond.status, 200);
+      assert.equal(resSecond.body.meta.cached, false);
+    } finally {
+      mlClientService.getSentimentSummary = originalGetSummary;
+      mlClientService.fusePredictionWithSentiment = originalFuse;
+    }
+  });
+
+  test('5. GET /api/stocks/:id/sentiment omits fusion rather than fabricating probabilities when < 200 candles', async (t) => {
+    if (!relianceStock) {
+      t.skip('Database record for RELIANCE not found');
+      return;
+    }
+
+    const originalGetSummary = mlClientService.getSentimentSummary;
+    const originalFindMany = prisma.historicalPrice.findMany;
+    let fuseCalled = false;
+    const originalFuse = mlClientService.fusePredictionWithSentiment;
+
+    prisma.historicalPrice.findMany = async () => [];
+    mlClientService.getSentimentSummary = async () => ({
+      ...mockSentimentSummary,
+      status: 'AVAILABLE',
+      data_freshness: 'LIVE',
+      is_synthetic: false,
+    });
+    mlClientService.fusePredictionWithSentiment = async () => {
+      fuseCalled = true;
+      return mockFusionResult;
+    };
+
+    try {
+      const cacheKey = cacheService.buildKey(
+        'stocks:sentiment',
+        `${relianceStock.id}:${relianceStock.exchange.code}:h3`
+      );
+      await cacheService.del(cacheKey);
+
+      const res = await request(app)
+        .get(`/api/stocks/${relianceStock.id}/sentiment?horizon=3`)
+        .set('Authorization', `Bearer ${validAuthToken}`);
+
+      assert.equal(res.status, 200);
+      assert.equal(res.body.data.hasData, true);
+      assert.equal(res.body.data.fusion, null);
+      assert.equal(fuseCalled, false);
+    } finally {
+      prisma.historicalPrice.findMany = originalFindMany;
+      mlClientService.getSentimentSummary = originalGetSummary;
+      mlClientService.fusePredictionWithSentiment = originalFuse;
     }
   });
 });

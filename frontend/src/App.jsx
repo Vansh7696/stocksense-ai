@@ -10,6 +10,10 @@ import WatchlistPage from './pages/WatchlistPage';
 import AlertsPage from './pages/AlertsPage';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
+import SettingsPage from './pages/SettingsPage';
+import RecommendationsPage from './pages/RecommendationsPage';
+import BacktestingPage from './pages/BacktestingPage';
+import NewsPage from './pages/NewsPage';
 import NotFoundPage from './pages/NotFoundPage';
 import ProtectedRoute from './components/auth/ProtectedRoute';
 
@@ -58,10 +62,9 @@ export default function App() {
               <Route
                 path="recommendations"
                 element={
-                  <PlaceholderPage
-                    title="AI Explainable Recommendations"
-                    description="Machine-learned BUY / HOLD / SELL signals powered by XGBoost, FinBERT sentiment, and TreeSHAP factor attributions."
-                  />
+                  <ProtectedRoute>
+                    <RecommendationsPage />
+                  </ProtectedRoute>
                 }
               />
               <Route path="screener" element={<StockExplorerPage defaultView="screener" />} />
@@ -86,21 +89,12 @@ export default function App() {
               <Route
                 path="backtesting"
                 element={
-                  <PlaceholderPage
-                    title="Strategy Backtesting Engine"
-                    description="Walk-forward backtesting with transaction slippage, brokerage fee accounting, and drawdown reporting."
-                  />
+                  <ProtectedRoute>
+                    <BacktestingPage />
+                  </ProtectedRoute>
                 }
               />
-              <Route
-                path="news"
-                element={
-                  <PlaceholderPage
-                    title="Financial News & FinBERT Sentiment"
-                    description="Real-time Indian financial news sentiment scoring powered by fine-tuned Transformer models."
-                  />
-                }
-              />
+              <Route path="news" element={<NewsPage />} />
               <Route
                 path="assistant"
                 element={
@@ -113,10 +107,9 @@ export default function App() {
               <Route
                 path="settings"
                 element={
-                  <PlaceholderPage
-                    title="Platform Settings & API Configurations"
-                    description="Manage Upstox API V3 credentials, broker integrations, notifications, and security."
-                  />
+                  <ProtectedRoute>
+                    <SettingsPage />
+                  </ProtectedRoute>
                 }
               />
               <Route path="*" element={<NotFoundPage />} />

@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import { config } from '../config/index.js';
+import prisma from '../config/prisma.js';
 import { AppError } from './errorHandler.js';
 import {
   validateSessionAuthoritative,
@@ -107,4 +108,75 @@ export const requireAuth = async (req, res, next) => {
   next();
 };
 
-export default { requireAuth, JWT_ACCEPTED_ALGORITHMS };
+/**
+ * Role-Based Access Control (RBAC) middleware.
+ * Authoritatively queries PostgreSQL for the authenticated user's current role and
+ * active state, failing closed against stale JWT role claims or spoofed headers.
+ *
+ * @param {...string} allowedRoles Roles allowed to access the route (e.g. 'ADMIN')
+ */
+export function requireRole(...allowedRoles) {
+  const normalizedAllowed = new Set(
+    allowedRoles
+      .flat()
+      .filter((r) => typeof r === 'string' && r.trim().length > 0)
+      .map((r) => r.trim().toUpperCase())
+  );
+
+  return async (req, res, next) => {
+    try {
+      if (!req.user) {
+        return next(new AppError('Authentication required.', 401, 'UNAUTHORIZED'));
+      }
+
+      if (normalizedAllowed.size === 0) {
+        return next(new AppError('Access denied: no roles configured for endpoint.', 403, 'FORBIDDEN'));
+      }
+
+      const userId = req.user.id || req.user.sub || req.user.userId;
+      if (!userId || typeof userId !== 'string') {
+        return next(new AppError('Access denied: authenticated user identity missing.', 403, 'FORBIDDEN'));
+      }
+
+      let dbUser;
+      try {
+        dbUser = await prisma.user.findUnique({
+          where: { id: userId },
+          select: { id: true, role: true, isActive: true },
+        });
+      } catch (err) {
+        return next(
+          new AppError(
+            'Authorization service unavailable: Database verification failed.',
+            503,
+            'SERVICE_UNAVAILABLE'
+          )
+        );
+      }
+
+      if (!dbUser) {
+        return next(new AppError('Access denied: user account not found.', 403, 'FORBIDDEN'));
+      }
+
+      if (!dbUser.isActive) {
+        return next(new AppError('Account has been deactivated.', 403, 'ACCOUNT_DEACTIVATED'));
+      }
+
+      const effectiveRole = String(dbUser.role || '').toUpperCase();
+      if (!normalizedAllowed.has(effectiveRole)) {
+        return next(new AppError('Access denied: insufficient role permissions.', 403, 'FORBIDDEN'));
+      }
+
+      req.user = {
+        ...req.user,
+        id: dbUser.id,
+        role: effectiveRole,
+      };
+      return next();
+    } catch (err) {
+      return next(err);
+    }
+  };
+}
+
+export default { requireAuth, requireRole, JWT_ACCEPTED_ALGORITHMS };

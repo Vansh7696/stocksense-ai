@@ -15,6 +15,11 @@ import {
 } from '../controllers/prediction.controller.js';
 import { getStockSentiment } from '../controllers/sentiment.controller.js';
 import { getStockPatterns } from '../controllers/pattern.controller.js';
+import { getStockRecommendation } from '../controllers/recommendation.controller.js';
+import {
+  getFundamentals,
+  getCorporateActions,
+} from '../controllers/fundamentals.controller.js';
 import { requireAuth } from '../middleware/auth.js';
 import {
   predictionRateLimiter,
@@ -104,5 +109,28 @@ router.get(
   analyticsRateLimiter,
   getStockPatterns
 );
+
+/**
+ * GET /api/stocks/:id/recommendation
+ * Retrieve or synthesize an explainable AI BUY / HOLD / SELL / NO_SIGNAL recommendation.
+ */
+router.get(
+  '/:id/recommendation',
+  requireAuth,
+  analyticsRateLimiter,
+  getStockRecommendation
+);
+
+/**
+ * GET /api/stocks/:id/fundamentals
+ * Retrieve persisted company fundamentals snapshot & history.
+ */
+router.get('/:id/fundamentals', getFundamentals);
+
+/**
+ * GET /api/stocks/:id/corporate-actions
+ * Retrieve persisted corporate actions (dividends, splits, bonuses, earnings).
+ */
+router.get('/:id/corporate-actions', getCorporateActions);
 
 export default router;

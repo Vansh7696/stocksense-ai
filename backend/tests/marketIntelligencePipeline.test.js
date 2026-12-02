@@ -129,11 +129,15 @@ describe('Milestone 5 — Step 4: Timestamps, Candle Completeness, Real Stream Q
   test('evaluateAlertsForStock evaluates PCT_CHANGE_UP and PCT_CHANGE_DOWN idempotently', async () => {
     const origFindMany = prisma.stockAlert.findMany;
     const origUpdateMany = prisma.stockAlert.updateMany;
+    const origTransaction = prisma.$transaction;
+    const origNotificationCreate = prisma.alertNotification.create;
     const dbState = [
       { id: 'a-up', userId: 'u1', stockId: 'st-1', alertType: 'PCT_CHANGE_UP', targetValue: '5.0000', isActive: true, stock: { symbol: 'INFY' } },
       { id: 'a-dn', userId: 'u1', stockId: 'st-1', alertType: 'PCT_CHANGE_DOWN', targetValue: '4.0000', isActive: true, stock: { symbol: 'INFY' } },
     ];
 
+    prisma.$transaction = async (cb) => cb(prisma);
+    prisma.alertNotification.create = async ({ data }) => ({ id: `notif-${data.alertId}`, ...data });
     prisma.stockAlert.findMany = async () => dbState.filter((a) => a.isActive);
     prisma.stockAlert.updateMany = async ({ where, data }) => {
       const target = dbState.find((a) => a.id === where.id && a.isActive === where.isActive);
@@ -174,6 +178,8 @@ describe('Milestone 5 — Step 4: Timestamps, Candle Completeness, Real Stream Q
     } finally {
       prisma.stockAlert.findMany = origFindMany;
       prisma.stockAlert.updateMany = origUpdateMany;
+      prisma.$transaction = origTransaction;
+      prisma.alertNotification.create = origNotificationCreate;
     }
   });
 

@@ -1,8 +1,9 @@
-import { describe, it } from 'node:test';
+import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import jwt from 'jsonwebtoken';
 import request from 'supertest';
 import app from '../src/app.js';
+import prisma from '../src/config/prisma.js';
 import { config, validateJwtSecret, INSECURE_JWT_SECRETS } from '../src/config/index.js';
 import { requireAuth, JWT_ACCEPTED_ALGORITHMS } from '../src/middleware/auth.js';
 import { redactString } from '../src/utils/crypto.js';
@@ -221,6 +222,25 @@ describe('StockSense AI — JWT Configuration, Production Safety & Algorithm Res
   });
 
   describe('5. Integration with Protected Disconnect Endpoint', () => {
+    before(async () => {
+      await prisma.user.upsert({
+        where: { id: 'admin_1' },
+        update: { role: 'ADMIN', isActive: true },
+        create: {
+          id: 'admin_1',
+          email: 'admin_1_jwt_auth_test@stocksense.test',
+          passwordHash: 'test_hash',
+          fullName: 'JWT Auth Admin Test',
+          role: 'ADMIN',
+          isActive: true,
+        },
+      });
+    });
+
+    after(async () => {
+      await prisma.user.deleteMany({ where: { id: 'admin_1' } });
+    });
+
     it('should allow disconnect when presented with valid HS256 JWT', async () => {
       await tokenService.saveAccessToken('sample_token_for_disconnect_test');
       assert.ok(await tokenService.getAccessToken());

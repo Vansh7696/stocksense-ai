@@ -59,15 +59,24 @@ class TestFinancialSentimentAnalyzer:
         assert label == SentimentLabel.NEUTRAL
 
     def test_summary_for_known_symbol(self):
-        """Verifies that summary generation for blue chips succeeds with structured headlines."""
+        """Verifies that summary generation never fabricates synthetic sample headlines by default."""
         summary = self.analyzer.get_summary_for_symbol("RELIANCE")
 
         assert summary.symbol == "RELIANCE"
-        assert summary.sample_count >= 3
-        assert len(summary.headlines) >= 3
-        assert 0.0 <= summary.bullish_ratio <= 1.0
-        assert 0.0 <= summary.bearish_ratio <= 1.0
-        assert 0.0 <= summary.neutral_ratio <= 1.0
+        assert summary.sample_count == 0
+        assert summary.headlines == []
+        assert summary.status == "UNAVAILABLE"
+        assert summary.data_freshness == "UNAVAILABLE"
+        assert summary.is_synthetic is False
+        assert summary.confidence == 0.0
+
+    def test_empty_headlines_returns_unavailable(self):
+        """Verifies analyze_headlines returns explicit UNAVAILABLE state for empty batches."""
+        summary = self.analyzer.analyze_headlines([], symbol="INFY")
+        assert summary.status == "UNAVAILABLE"
+        assert summary.sample_count == 0
+        assert summary.confidence == 0.0
+        assert summary.is_synthetic is False
 
 
 class TestMultiFactorFusion:
@@ -136,17 +145,23 @@ class TestSentimentAPIEndpoints:
 
         assert data["symbol"] == "INFY"
         assert data["sample_count"] == 2
+        assert data["status"] == "AVAILABLE"
+        assert data["is_synthetic"] is False
         assert len(data["headlines"]) == 2
         assert data["overall_polarity"] > 0
 
     def test_summary_endpoint(self):
-        """Verifies GET /api/sentiment/summary/TCS."""
+        """Verifies GET /api/sentiment/summary/TCS returns honest UNAVAILABLE without synthetic news."""
         res = client.get("/api/sentiment/summary/TCS")
         assert res.status_code == 200, res.text
         data = res.json()
 
         assert data["symbol"] == "TCS"
-        assert data["sample_count"] >= 1
+        assert data["sample_count"] == 0
+        assert data["headlines"] == []
+        assert data["status"] == "UNAVAILABLE"
+        assert data["data_freshness"] == "UNAVAILABLE"
+        assert data["is_synthetic"] is False
         assert "overall_polarity" in data
         assert "overall_label" in data
 

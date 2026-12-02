@@ -7,6 +7,18 @@ export const VALID_ALERT_TYPES = new Set([
   'PRICE_BELOW',
   'PCT_CHANGE_UP',
   'PCT_CHANGE_DOWN',
+  'RSI_ABOVE',
+  'RSI_BELOW',
+  'MACD_BULLISH_CROSS',
+  'MACD_BEARISH_CROSS',
+  'VOLUME_SPIKE',
+  'RECOMMENDATION_CHANGE',
+]);
+
+const EVENT_ONLY_ALERT_TYPES = new Set([
+  'MACD_BULLISH_CROSS',
+  'MACD_BEARISH_CROSS',
+  'RECOMMENDATION_CHANGE',
 ]);
 
 /**
@@ -20,8 +32,10 @@ function formatAlert(alert) {
     alertType: alert.alertType,
     targetValue: alert.targetValue ? parseFloat(alert.targetValue.toString()) : null,
     notes: alert.notes || null,
+    cooldownMinutes: alert.cooldownMinutes ?? 60,
     isActive: alert.isActive,
     triggeredAt: alert.triggeredAt,
+    lastTriggeredAt: alert.lastTriggeredAt || null,
     createdAt: alert.createdAt,
     updatedAt: alert.updatedAt,
     stock: alert.stock
@@ -101,22 +115,8 @@ export async function getAlertById(userId, alertId) {
  * @param {{ stockId: string, alertType: string, targetValue: number|string, notes?: string }} data
  * @returns {Promise<Object>}
  */
-export async function createAlert(userId, { stockId, alertType, targetValue, notes }) {
-  if (!userId) throw new AppError('User ID is required.', 401, 'UNAUTHORIZED');
-
-  if (!stockId || typeof stockId !== 'string') {
-    throw new AppError('A valid stockId is required.', 400, 'INVALID_STOCK_ID');
-  }
-
-  if (!alertType || !VALID_ALERT_TYPES.has(alertType.toUpperCase())) {
-    throw new AppError(
-      `Invalid alertType. Allowed: ${Array.from(VALID_ALERT_TYPES).join(', ')}`,
-      400,
-      'INVALID_ALERT_TYPE'
-    );
-  }
-
-  const numValue = parseFloat(targetValue);
+function validateAlertTargetValue(normalizedType, rawTarget) {
+  const numValue = parseFloat(rawTarget);
   if (isNaN(numValue) || numValue <= 0 || !isFinite(numValue)) {
     throw new AppError(
       'targetValue must be a positive finite number.',
@@ -124,6 +124,54 @@ export async function createAlert(userId, { stockId, alertType, targetValue, not
       'INVALID_TARGET_VALUE'
     );
   }
+  if ((normalizedType === 'RSI_ABOVE' || normalizedType === 'RSI_BELOW') && (numValue < 1 || numValue > 99)) {
+    throw new AppError('RSI alert threshold must be between 1 and 99.', 400, 'INVALID_TARGET_VALUE');
+  }
+  if (normalizedType === 'VOLUME_SPIKE' && numValue < 1.1) {
+    throw new AppError('VOLUME_SPIKE multiplier must be at least 1.1x.', 400, 'INVALID_TARGET_VALUE');
+  }
+  return numValue;
+}
+
+function parseSafeCooldownMinutes(cooldownMinutes) {
+  const parsed = Number(cooldownMinutes);
+  if (!Number.isFinite(parsed) || parsed < 0 || parsed > 10080) {
+    throw new AppError(
+      'cooldownMinutes must be an integer between 0 and 10080.',
+      400,
+      'INVALID_COOLDOWN_MINUTES'
+    );
+  }
+  return Math.floor(parsed);
+}
+
+export async function createAlert(
+  userId,
+  { stockId, alertType, targetValue, notes, cooldownMinutes = 60 }
+) {
+  if (!userId) throw new AppError('User ID is required.', 401, 'UNAUTHORIZED');
+
+  if (!stockId || typeof stockId !== 'string') {
+    throw new AppError('A valid stockId is required.', 400, 'INVALID_STOCK_ID');
+  }
+
+  const normalizedType = alertType ? String(alertType).toUpperCase().trim() : '';
+  if (!normalizedType || !VALID_ALERT_TYPES.has(normalizedType)) {
+    throw new AppError(
+      `Invalid alertType. Allowed: ${Array.from(VALID_ALERT_TYPES).join(', ')}`,
+      400,
+      'INVALID_ALERT_TYPE'
+    );
+  }
+
+  const rawTarget =
+    EVENT_ONLY_ALERT_TYPES.has(normalizedType) &&
+    (targetValue === undefined || targetValue === null || targetValue === '')
+      ? 1
+      : targetValue;
+
+  const numValue = validateAlertTargetValue(normalizedType, rawTarget);
+  const safeCooldown = parseSafeCooldownMinutes(cooldownMinutes);
 
   const cleanNotes = notes && typeof notes === 'string' ? notes.trim().slice(0, 255) : null;
 
@@ -145,9 +193,10 @@ export async function createAlert(userId, { stockId, alertType, targetValue, not
     data: {
       userId,
       stockId: stock.id,
-      alertType: alertType.toUpperCase(),
+      alertType: normalizedType,
       targetValue: new Prisma.Decimal(numValue.toFixed(4)),
       notes: cleanNotes,
+      cooldownMinutes: safeCooldown,
       isActive: true,
     },
     include: {
@@ -172,7 +221,7 @@ export async function createAlert(userId, { stockId, alertType, targetValue, not
  * @param {{ targetValue?: number|string, notes?: string, isActive?: boolean }} data
  * @returns {Promise<Object>}
  */
-export async function updateAlert(userId, alertId, { targetValue, notes, isActive }) {
+export async function updateAlert(userId, alertId, { targetValue, notes, isActive, cooldownMinutes }) {
   if (!userId) throw new AppError('User ID is required.', 401, 'UNAUTHORIZED');
   if (!alertId) throw new AppError('Alert ID is required.', 400, 'INVALID_ALERT_ID');
 
@@ -187,10 +236,7 @@ export async function updateAlert(userId, alertId, { targetValue, notes, isActiv
   const updateData = {};
 
   if (targetValue !== undefined) {
-    const numValue = parseFloat(targetValue);
-    if (isNaN(numValue) || numValue <= 0 || !isFinite(numValue)) {
-      throw new AppError('targetValue must be a positive finite number.', 400, 'INVALID_TARGET_VALUE');
-    }
+    const numValue = validateAlertTargetValue(existing.alertType, targetValue);
     updateData.targetValue = new Prisma.Decimal(numValue.toFixed(4));
   }
 
@@ -203,6 +249,10 @@ export async function updateAlert(userId, alertId, { targetValue, notes, isActiv
       throw new AppError('isActive must be a boolean value.', 400, 'INVALID_IS_ACTIVE');
     }
     updateData.isActive = isActive;
+  }
+
+  if (cooldownMinutes !== undefined) {
+    updateData.cooldownMinutes = parseSafeCooldownMinutes(cooldownMinutes);
   }
 
   const updated = await prisma.stockAlert.update({
@@ -249,4 +299,81 @@ export async function deleteAlert(userId, alertId) {
     success: true,
     message: 'Stock alert deleted successfully.',
   };
+}
+
+export function formatNotification(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    alertId: row.alertId || null,
+    userId: row.userId,
+    stockId: row.stockId,
+    symbol: row.symbol,
+    alertType: row.alertType,
+    title: row.title,
+    message: row.message,
+    triggerPrice: row.triggerPrice !== null ? Number(row.triggerPrice) : null,
+    payload: row.payload || {},
+    channel: row.channel,
+    deliveryStatus: row.deliveryStatus,
+    readAt: row.readAt ? new Date(row.readAt).toISOString() : null,
+    isRead: Boolean(row.readAt),
+    createdAt: new Date(row.createdAt).toISOString(),
+  };
+}
+
+export async function listUserNotifications(userId, { unreadOnly = false, limit = 50 } = {}) {
+  if (!userId) throw new AppError('User ID is required.', 401, 'UNAUTHORIZED');
+  const safeLimit = Math.max(1, Math.min(100, Number(limit) || 50));
+
+  const [rows, unreadCount] = await Promise.all([
+    prisma.alertNotification.findMany({
+      where: {
+        userId,
+        ...(unreadOnly ? { readAt: null } : {}),
+      },
+      orderBy: { createdAt: 'desc' },
+      take: safeLimit,
+    }),
+    prisma.alertNotification.count({
+      where: { userId, readAt: null },
+    }),
+  ]);
+
+  const notifications = rows.map(formatNotification);
+  return {
+    notifications,
+    count: notifications.length,
+    unreadCount,
+  };
+}
+
+export async function markNotificationRead(userId, notificationId) {
+  if (!userId) throw new AppError('User ID is required.', 401, 'UNAUTHORIZED');
+
+  const existing = await prisma.alertNotification.findUnique({
+    where: { id: notificationId },
+  });
+
+  if (!existing || existing.userId !== userId) {
+    throw new AppError('Notification not found or access denied.', 404, 'NOTIFICATION_NOT_FOUND');
+  }
+
+  const updated = existing.readAt
+    ? existing
+    : await prisma.alertNotification.update({
+        where: { id: notificationId },
+        data: { readAt: new Date() },
+      });
+
+  return formatNotification(updated);
+}
+
+export async function markAllNotificationsRead(userId) {
+  if (!userId) throw new AppError('User ID is required.', 401, 'UNAUTHORIZED');
+  const res = await prisma.alertNotification.updateMany({
+    where: { userId, readAt: null },
+    data: { readAt: new Date() },
+  });
+  return { markedCount: res.count };
 }

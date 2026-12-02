@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import {
   Search,
   Menu,
@@ -16,7 +16,7 @@ import {
   LogOut,
   User,
 } from 'lucide-react';
-import { searchStocks } from '../../services/api';
+import { searchStocks, getAlertNotificationsApi } from '../../services/api';
 import { getIndianMarketStatus } from '../../utils/marketHours';
 import { useAuth } from '../../context/AuthContext';
 import Badge from '../ui/Badge';
@@ -29,6 +29,7 @@ export default function Header({ onOpenMobileNav, providerStatus }) {
   const [isSearching, setIsSearching] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
+  const [unreadAlertsCount, setUnreadAlertsCount] = useState(0);
   const [marketStatus, setMarketStatus] = useState(() => getIndianMarketStatus());
 
   const searchContainerRef = useRef(null);
@@ -42,6 +43,24 @@ export default function Header({ onOpenMobileNav, providerStatus }) {
     }, 30000);
     return () => clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setUnreadAlertsCount(0);
+      return;
+    }
+    let cancelled = false;
+    getAlertNotificationsApi({ unreadOnly: true, limit: 5 })
+      .then((res) => {
+        if (!cancelled) {
+          setUnreadAlertsCount(Number(res?.data?.unreadCount || 0));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated]);
 
   // Keyboard shortcut listener for Cmd+K / Ctrl+K
   useEffect(() => {
@@ -100,9 +119,9 @@ export default function Header({ onOpenMobileNav, providerStatus }) {
   const isUpstoxActive = providerStatus?.active === true;
 
   return (
-    <header className="h-16 border-b border-fintech-border bg-fintech-card/90 backdrop-blur-md px-4 sm:px-6 flex items-center justify-between sticky top-0 z-30">
+    <header className="h-16 border-b border-fintech-border bg-fintech-card/90 backdrop-blur-md px-3 sm:px-6 flex items-center justify-between gap-2 sticky top-0 z-30">
       {/* Left: Mobile Nav Toggle & Market Session Status */}
-      <div className="flex items-center gap-3 sm:gap-4">
+      <div className="flex items-center gap-2 sm:gap-4 shrink-0">
         <button
           type="button"
           onClick={onOpenMobileNav}
@@ -148,9 +167,9 @@ export default function Header({ onOpenMobileNav, providerStatus }) {
       </div>
 
       {/* Center & Right: Typeahead Search & Profile */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2 sm:gap-3 min-w-0">
         {/* Global Stock Search Container */}
-        <div ref={searchContainerRef} className="relative w-48 sm:w-64 md:w-80">
+        <div ref={searchContainerRef} className="relative w-28 sm:w-64 md:w-80 shrink">
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
@@ -229,7 +248,22 @@ export default function Header({ onOpenMobileNav, providerStatus }) {
         </div>
 
         {/* User Profile / Auth Actions */}
-        <div className="flex items-center gap-2 pl-2 border-l border-fintech-border">
+        <div className="flex items-center gap-1.5 sm:gap-2 pl-1.5 sm:pl-2 border-l border-fintech-border shrink-0">
+          {isAuthenticated && (
+            <Link
+              to="/alerts"
+              aria-label="Notification Center"
+              className="relative p-1.5 rounded-lg text-slate-300 hover:bg-fintech-surface hover:text-white transition-colors"
+              title="Alerts & Notification Center"
+            >
+              <Bell className="w-4 h-4" />
+              {unreadAlertsCount > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-blue-600 text-[10px] font-mono font-bold text-white flex items-center justify-center">
+                  {unreadAlertsCount > 9 ? '9+' : unreadAlertsCount}
+                </span>
+              )}
+            </Link>
+          )}
           {isAuthenticated ? (
             <div ref={userMenuRef} className="relative">
               <button

@@ -5,6 +5,9 @@ import {
   createAlert,
   updateAlert,
   deleteAlert,
+  getNotifications,
+  markNotificationAsRead,
+  markAllNotificationsAsRead,
 } from '../controllers/alert.controller.js';
 import { requireAuth } from '../middleware/auth.js';
 import { csrfProtection } from '../middleware/csrf.js';
@@ -25,6 +28,13 @@ router.get('/', getAlerts);
  * Create new stock alert.
  */
 router.post('/', csrfProtection, createAlert);
+
+/**
+ * Notification Center endpoints (mounted BEFORE /:id route param)
+ */
+router.get('/notifications', getNotifications);
+router.post('/notifications/read-all', csrfProtection, markAllNotificationsAsRead);
+router.patch('/notifications/:notificationId/read', csrfProtection, markNotificationAsRead);
 
 /**
  * GET /api/alerts/:id

@@ -42,12 +42,13 @@ export async function getAlert(req, res, next) {
  */
 export async function createAlert(req, res, next) {
   try {
-    const { stockId, alertType, targetValue, notes } = req.body || {};
+    const { stockId, alertType, targetValue, notes, cooldownMinutes } = req.body || {};
     const alert = await alertService.createAlert(req.user.id, {
       stockId,
       alertType,
       targetValue,
       notes,
+      cooldownMinutes,
     });
     return res.status(201).json({
       success: true,
@@ -67,11 +68,12 @@ export async function createAlert(req, res, next) {
  */
 export async function updateAlert(req, res, next) {
   try {
-    const { targetValue, notes, isActive } = req.body || {};
+    const { targetValue, notes, isActive, cooldownMinutes } = req.body || {};
     const alert = await alertService.updateAlert(req.user.id, req.params.id, {
       targetValue,
       notes,
       isActive,
+      cooldownMinutes,
     });
     return res.json({
       success: true,
@@ -95,6 +97,47 @@ export async function deleteAlert(req, res, next) {
     return res.json({
       success: true,
       message: result.message,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function getNotifications(req, res, next) {
+  try {
+    const unreadOnly = req.query.unreadOnly === 'true' || req.query.unreadOnly === '1';
+    const limit = req.query.limit ? Number(req.query.limit) : 50;
+    const data = await alertService.listUserNotifications(req.user.id, { unreadOnly, limit });
+    return res.json({
+      success: true,
+      data,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function markNotificationAsRead(req, res, next) {
+  try {
+    const notification = await alertService.markNotificationRead(
+      req.user.id,
+      req.params.notificationId
+    );
+    return res.json({
+      success: true,
+      data: { notification },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function markAllNotificationsAsRead(req, res, next) {
+  try {
+    const data = await alertService.markAllNotificationsRead(req.user.id);
+    return res.json({
+      success: true,
+      data,
     });
   } catch (err) {
     next(err);

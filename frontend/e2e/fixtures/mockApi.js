@@ -366,8 +366,250 @@ export async function setupApiMocks(page) {
     });
   });
 
+  // Company Fundamentals & Corporate Actions & News (Phase 2 Milestone 4)
+  await page.route(/\/api\/stocks\/[^/]+\/fundamentals(\?.*)?$/, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        success: true,
+        data: {
+          status: 'AVAILABLE',
+          hasData: true,
+          latest: {
+            fiscalPeriod: 'FY2026',
+            peRatio: 26.4,
+            pbRatio: 2.35,
+            roePct: 14.8,
+            debtToEquity: 0.42,
+            dividendYieldPct: 0.38,
+            marketCapCr: 1925000.5,
+            eps: 108.5,
+            source: 'EXCHANGE_FILING',
+          },
+          history: [],
+        },
+      }),
+    });
+  });
+
+  await page.route(/\/api\/stocks\/[^/]+\/corporate-actions(\?.*)?$/, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        success: true,
+        data: {
+          status: 'AVAILABLE',
+          hasData: true,
+          actions: [
+            {
+              id: 'ca-1',
+              actionType: 'DIVIDEND',
+              title: 'Final Dividend ₹10.00 per Share',
+              exDate: '2026-07-05T00:00:00.000Z',
+              source: 'NSE_FILING',
+            },
+          ],
+        },
+      }),
+    });
+  });
+
+  await page.route('**/api/news*', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        success: true,
+        data: {
+          status: 'AVAILABLE',
+          hasData: true,
+          count: 1,
+          articles: [
+            {
+              id: 'news-e2e-1',
+              symbol: 'RELIANCE',
+              title: 'Reliance expands renewable energy capacity ahead of FY27 targets',
+              summary: 'Solar manufacturing commissioning accelerates across Jamnagar complex.',
+              source: 'Economic Times',
+              url: 'https://economictimes.indiatimes.com/example-reliance-energy',
+              publishedAt: '2026-07-12T08:00:00.000Z',
+              sentimentPolarity: 0.62,
+              sentimentLabel: 'BULLISH',
+            },
+          ],
+        },
+      }),
+    });
+  });
+
+  // Causal Strategy Backtesting (Phase 2 Milestone 3)
+  const sampleBacktestRun = {
+    id: 'bt-e2e-1',
+    userId: mockUser.id,
+    stockId: mockStockReliance.id,
+    symbol: 'RELIANCE',
+    exchange: 'NSE',
+    strategy: 'SMA_CROSSOVER',
+    startDate: '2024-01-01T00:00:00.000Z',
+    endDate: '2026-07-12T00:00:00.000Z',
+    initialCapital: 100000,
+    finalEquity: 114200,
+    totalReturnPct: 14.2,
+    maxDrawdownPct: 4.15,
+    sharpeRatio: 1.62,
+    winRatePct: 66.67,
+    profitFactor: 2.1,
+    totalTrades: 3,
+    totalTransactionCosts: 380.4,
+    benchmarkSymbol: 'NIFTY 50',
+    benchmarkReturnPct: null,
+    trades: [
+      {
+        trade_number: 1,
+        entry_timestamp: '2025-02-01T03:45:00Z',
+        exit_timestamp: '2025-04-15T03:45:00Z',
+        quantity: 30,
+        entry_price: 2420.0,
+        exit_price: 2610.0,
+        transaction_costs: 145.5,
+        net_pnl: 5554.5,
+        return_pct: 7.85,
+        exit_reason: 'SIGNAL_EXIT',
+      },
+    ],
+    equityCurve: [
+      { timestamp: '2025-01-02T03:45:00Z', equity: 100000, benchmark_equity: null, drawdown_pct: 0 },
+      { timestamp: '2025-04-15T03:45:00Z', equity: 114200, benchmark_equity: null, drawdown_pct: 1.2 },
+    ],
+    createdAt: '2026-07-12T10:00:00.000Z',
+  };
+
+  await page.route('**/api/backtesting/runs*', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: true, data: { runs: [sampleBacktestRun], count: 1 } }),
+    });
+  });
+
+  await page.route('**/api/backtesting/run', async (route) => {
+    await route.fulfill({
+      status: 201,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: true, data: { run: sampleBacktestRun } }),
+    });
+  });
+
+  // Unified Explainable Recommendations (Phase 2 Milestone 2)
+  await page.route('**/api/recommendations*', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        success: true,
+        data: {
+          horizon: 1,
+          summary: { total: 1, BUY: 1, HOLD: 0, SELL: 0, NO_SIGNAL: 0 },
+          disclaimer: 'Quantitative research output only. Not registered SEBI investment advice.',
+          recommendations: [
+            {
+              id: 'rec-e2e-1',
+              stockId: mockStockReliance.id,
+              symbol: 'RELIANCE',
+              companyName: 'Reliance Industries Limited',
+              exchange: 'NSE',
+              horizon: 1,
+              action: 'BUY',
+              confidence: 0.76,
+              compositeScore: 0.44,
+              technicalScore: 55,
+              sentimentPolarity: null,
+              dataFreshness: 'FRESH',
+              modelManifestVersion: 'lightgbm_h1:abc12345',
+              contradictions: [],
+              factors: {
+                ml: {
+                  predictedLabel: 'UP',
+                  directionalEdge: 0.58,
+                  topAttributions: [{ feature: 'rsi_14', contribution: 0.21 }],
+                },
+                technical: { stance: 'BULLISH', rawScore: 55 },
+                sentiment: { status: 'UNAVAILABLE', sampleCount: 0 },
+              },
+              rationale: 'BUY (1D): Aligned bullish ML forecast and breakout technical structure for RELIANCE.',
+              expiresAt: '2026-07-13T10:00:00.000Z',
+              createdAt: '2026-07-12T10:00:00.000Z',
+            },
+          ],
+        },
+      }),
+    });
+  });
+
+  // Upstox status & disconnect (Phase 2 Milestone 1)
+  await page.route('**/api/auth/upstox/status', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        success: true,
+        data: {
+          configured: false,
+          active: false,
+          status: 'REAUTHORIZATION_REQUIRED',
+          expiresAt: null,
+          reauthorizationRequired: true,
+          source: 'NONE',
+          reason: 'OAuth token not configured in local sandbox.',
+        },
+      }),
+    });
+  });
+
+  // User active sessions list & revoke
+  await page.route('**/api/auth/sessions*', async (route) => {
+    if (route.request().method() === 'DELETE') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: true, data: { id: 'sess-2', revoked: true } }),
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        success: true,
+        data: {
+          count: 2,
+          sessions: [
+            {
+              id: 'sess-1',
+              userAgent: 'Chromium/Playwright E2E',
+              ipAddress: '127.0.0.1',
+              createdAt: '2026-07-12T08:00:00.000Z',
+              idleExpiresAt: '2026-07-13T08:00:00.000Z',
+              isCurrent: true,
+            },
+            {
+              id: 'sess-2',
+              userAgent: 'MobileSafari/18.0',
+              ipAddress: '10.0.0.15',
+              createdAt: '2026-07-11T14:00:00.000Z',
+              idleExpiresAt: '2026-07-12T14:00:00.000Z',
+              isCurrent: false,
+            },
+          ],
+        },
+      }),
+    });
+  });
+
   // Alerts
-  await page.route('**/api/alerts*', async (route) => {
+  await page.route('**/api/alerts', async (route) => {
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -382,6 +624,32 @@ export async function setupApiMocks(page) {
               targetValue: 2600.0,
               isActive: true,
               stock: mockStockReliance,
+            },
+          ],
+        },
+      }),
+    });
+  });
+
+  // Alert Notifications Inbox (Phase 2 Milestone 5)
+  await page.route('**/api/alerts/notifications*', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        success: true,
+        data: {
+          count: 1,
+          unreadCount: 1,
+          notifications: [
+            {
+              id: 'notif-e2e-1',
+              symbol: 'RELIANCE',
+              alertType: 'RSI_ABOVE',
+              title: 'RELIANCE RSI Overbought Alert',
+              message: 'RELIANCE RSI(14) reached 74.2 (above 70) at ₹2580.00.',
+              isRead: false,
+              createdAt: '2026-07-12T09:15:00.000Z',
             },
           ],
         },

@@ -336,4 +336,108 @@ export async function getStockPatterns(id, params = {}, options = {}) {
   return fetchStockSubresource(id, 'patterns', params, options);
 }
 
+// -------------------------------------------------------------
+// Phase 2 Milestone 1: Settings, Upstox OAuth, Sessions & Admin Telemetry
+// -------------------------------------------------------------
+
+/**
+ * Returns the browser navigation URL to start Upstox OAuth V3 authorization.
+ */
+export function getUpstoxStartUrl() {
+  const base = String(api.defaults.baseURL || '/api').replace(/\/+$/, '');
+  return `${base}/auth/upstox/start`;
+}
+
+export async function getUpstoxStatusApi() {
+  return api.get('/auth/upstox/status');
+}
+
+export async function disconnectUpstoxApi() {
+  return api.post('/auth/upstox/disconnect');
+}
+
+export async function getUserSessionsApi() {
+  return api.get('/auth/sessions');
+}
+
+export async function revokeUserSessionApi(sessionId) {
+  return api.delete(`/auth/sessions/${encodeURIComponent(sessionId)}`);
+}
+
+export async function getAdminDriftTelemetryApi() {
+  return api.get('/admin/monitoring/drift');
+}
+
+export async function getAdminSystemSummaryApi() {
+  return api.get('/admin/system/summary');
+}
+
+// -------------------------------------------------------------
+// Phase 2 Milestone 2: Unified Explainable Recommendations
+// -------------------------------------------------------------
+
+export async function getRecommendationsApi(params = {}, options = {}) {
+  return api.get('/recommendations', { params, ...options });
+}
+
+export async function getStockRecommendationApi(id, params = {}, options = {}) {
+  return fetchStockSubresource(id, 'recommendation', params, options);
+}
+
+export async function generateStockRecommendationApi(stockId, payload = {}) {
+  return api.post(`/recommendations/${encodeURIComponent(stockId)}/generate`, payload);
+}
+
+// -------------------------------------------------------------
+// Phase 2 Milestone 3: Causal Strategy Backtesting Engine
+// -------------------------------------------------------------
+
+export async function runBacktestApi(payload) {
+  return api.post('/backtesting/run', payload);
+}
+
+export async function getBacktestRunsApi(limit = 25) {
+  return api.get('/backtesting/runs', { params: { limit } });
+}
+
+export async function getBacktestRunByIdApi(runId) {
+  return api.get(`/backtesting/runs/${encodeURIComponent(runId)}`);
+}
+
+// -------------------------------------------------------------
+// Phase 2 Milestone 4: Fundamentals, Corporate Actions & Live News
+// -------------------------------------------------------------
+
+export async function getNewsFeedApi(params = {}, options = {}) {
+  return api.get('/news', { params, ...options });
+}
+
+export async function syncNewsFeedsApi(force = false) {
+  return api.post('/news/sync', { force });
+}
+
+export async function getStockFundamentalsApi(id, params = {}, options = {}) {
+  return fetchStockSubresource(id, 'fundamentals', params, options);
+}
+
+export async function getStockCorporateActionsApi(id, params = {}, options = {}) {
+  return fetchStockSubresource(id, 'corporate-actions', params, options);
+}
+
+// -------------------------------------------------------------
+// Phase 2 Milestone 5: Alert Notification Center
+// -------------------------------------------------------------
+
+export async function getAlertNotificationsApi(params = {}) {
+  return api.get('/alerts/notifications', { params });
+}
+
+export async function markNotificationReadApi(notificationId) {
+  return api.patch(`/alerts/notifications/${encodeURIComponent(notificationId)}/read`);
+}
+
+export async function markAllNotificationsReadApi() {
+  return api.post('/alerts/notifications/read-all');
+}
+
 export default api;
