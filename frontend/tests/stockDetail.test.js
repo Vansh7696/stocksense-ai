@@ -12,6 +12,12 @@ import {
   getIndianMarketStatus,
   INDIAN_EXCHANGE_HOLIDAYS,
 } from '../src/utils/marketHours.js';
+import {
+  buildStockPriceQueryParams,
+  processCandleSeriesData,
+  formatCandleTimeIst,
+  formatChartTickMarkIst,
+} from '../src/utils/chartCandles.js';
 import * as apiService from '../src/services/api.js';
 
 // Setup mock localStorage for Node testing environment
@@ -535,6 +541,67 @@ describe('Frontend Phase 1, Step D: Stock Detail & Candlestick Processing Tests'
       assert.strictEqual(sma20Points[0].value, 2430.5);
       assert.strictEqual(sma20Points[1].value, 2442.25);
       assert.ok(sma20Points[0].time < sma20Points[1].time);
+    });
+  });
+
+  describe('8. Phase 5: Latest-Candle Retrieval & Asia/Kolkata Anti-Shift Formatting', () => {
+    test('should always request latest=true for chart OHLCV price retrieval', () => {
+      const nseParams = buildStockPriceQueryParams('1D', { exchange: 'NSE' });
+      assert.deepStrictEqual(nseParams, {
+        interval: '1D',
+        limit: 1000,
+        latest: 'true',
+        exchange: 'NSE',
+      });
+
+      const intradayParams = buildStockPriceQueryParams('15m');
+      assert.deepStrictEqual(intradayParams, {
+        interval: '15m',
+        limit: 1000,
+        latest: 'true',
+      });
+    });
+
+    test('should retain newest candle in chronological order when rendering large candle sets', () => {
+      const startMs = Date.UTC(2022, 0, 1, 18, 30, 0);
+      const manyCandles = Array.from({ length: 1000 }, (_, idx) => {
+        const ts = new Date(startMs + idx * 86400000).toISOString();
+        const close = 800 + idx * 0.25;
+        return {
+          timestamp: ts,
+          open: (close - 2).toFixed(2),
+          high: (close + 5).toFixed(2),
+          low: (close - 4).toFixed(2),
+          close: close.toFixed(2),
+          volume: String(100000 + idx),
+        };
+      });
+
+      // Reverse input order to confirm processCandleSeriesData enforces ascending order
+      const reversed = [...manyCandles].reverse();
+      const { sanitizedCandles, latestCandle } = processCandleSeriesData(reversed);
+
+      assert.strictEqual(sanitizedCandles.length, 1000);
+      assert.ok(sanitizedCandles[0].time < sanitizedCandles[999].time);
+      assert.strictEqual(latestCandle.time, sanitizedCandles[999].time);
+      assert.strictEqual(latestCandle.close, Number((800 + 999 * 0.25).toFixed(2)));
+    });
+
+    test('should format late-UTC midnight IST timestamps as exact IST date without one-day shift', () => {
+      // 2026-11-30T18:30:00.000Z === 2026-12-01 00:00:00 IST
+      const sec = Math.floor(Date.parse('2026-11-30T18:30:00.000Z') / 1000);
+      const legendLabel = formatCandleTimeIst(sec, '1D');
+      const axisTickDay = formatChartTickMarkIst(sec, 2, 'en-IN', '1D');
+
+      assert.match(legendLabel, /01 Dec 2026/);
+      assert.match(axisTickDay, /01 Dec/);
+
+      // Intraday bar: 2026-12-02T09:15:00.000Z === 14:45 IST
+      const intradaySec = Math.floor(Date.parse('2026-12-02T09:15:00.000Z') / 1000);
+      const intradayLabel = formatCandleTimeIst(intradaySec, '15m');
+      const intradayTick = formatChartTickMarkIst(intradaySec, 3, 'en-IN', '15m');
+      assert.match(intradayLabel, /02 Dec 2026.*14:45 IST/);
+      assert.strictEqual(intradayTick, '14:45');
     });
   });
 });

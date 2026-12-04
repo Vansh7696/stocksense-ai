@@ -440,4 +440,95 @@ export async function markAllNotificationsReadApi() {
   return api.post('/alerts/notifications/read-all');
 }
 
+// -------------------------------------------------------------
+// Phase 3 Milestone 1: Data Intelligence, Quality & Drift Monitoring
+// -------------------------------------------------------------
+
+export async function getMonitoringSummaryApi() {
+  return api.get('/monitoring/summary');
+}
+
+export async function getDriftReportApi(params = {}) {
+  return api.get('/monitoring/drift', { params });
+}
+
+export async function getDataQualityReportApi(params = {}) {
+  return api.get('/monitoring/quality', { params });
+}
+
+export async function getMonitoringIngestionApi(params = {}) {
+  return api.get('/monitoring/ingestion', { params });
+}
+
+export async function runDriftEvaluationApi(payload = {}) {
+  return api.post('/admin/monitoring/drift/evaluate', payload);
+}
+
+export async function runDataQualityAuditApi(payload = {}) {
+  return api.post('/admin/monitoring/quality/run', payload);
+}
+
+export async function getAdminIngestionTelemetryApi(params = {}) {
+  return api.get('/admin/monitoring/ingestion', { params });
+}
+
+export async function syncFundamentalsApi(force = false) {
+  return api.post('/admin/fundamentals/sync', { force });
+}
+
+// -------------------------------------------------------------
+// Phase 3 Milestone 2: Contextual Sentiment & Grounded Retrieval
+// -------------------------------------------------------------
+
+export async function searchNewsApi(params = {}, options = {}) {
+  return api.get('/news/search', { params, ...options });
+}
+
+export async function getStockEvidenceApi(id, params = {}, options = {}) {
+  return fetchStockSubresource(id, 'evidence', params, options);
+}
+
+export async function getRetrievalTelemetryApi() {
+  return api.get('/monitoring/retrieval');
+}
+
+export async function recomputeContextualSentimentApi(payload = {}) {
+  return api.post('/admin/news/recompute-sentiment', payload);
+}
+
+// -------------------------------------------------------------
+// Phase 3 Milestone 3 & 4: AI Financial Research Assistant
+// -------------------------------------------------------------
+
+export async function createAssistantConversationApi(payload = {}) {
+  return api.post('/assistant/conversations', payload);
+}
+
+export async function listAssistantConversationsApi(params = {}, options = {}) {
+  return api.get('/assistant/conversations', { params, ...options });
+}
+
+export async function getAssistantConversationByIdApi(id, params = {}, options = {}) {
+  return api.get(`/assistant/conversations/${encodeURIComponent(id)}`, { params, ...options });
+}
+
+export async function updateAssistantConversationApi(id, payload = {}) {
+  return api.patch(`/assistant/conversations/${encodeURIComponent(id)}`, payload);
+}
+
+export async function deleteAssistantConversationApi(id) {
+  return api.delete(`/assistant/conversations/${encodeURIComponent(id)}`);
+}
+
+export async function sendAssistantMessageApi(id, payload = {}, options = {}) {
+  return api.post(`/assistant/conversations/${encodeURIComponent(id)}/messages`, payload, {
+    timeout: 30000,
+    ...options,
+  });
+}
+
+export async function getAssistantMonitoringApi() {
+  return api.get('/monitoring/assistant');
+}
+
 export default api;

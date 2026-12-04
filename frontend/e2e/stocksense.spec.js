@@ -315,4 +315,53 @@ test.describe('StockSense AI — Master E2E Browser Test Suite (Milestone 6D.3)'
     await page.click('button:has-text("Save Alert Rule")');
     await expect.poll(() => createdPayload?.targetValue).toBe(2400);
   });
+
+  // 26. Phase 3 M3/M4/M5: Contextual AI Research Assistant Journey (Ask AI -> Follow-up -> Citations -> Delete)
+  test('26. Launches AI Assistant from Stock Detail, renders grounded answer with clickable citations, and manages threads', async ({ page }) => {
+    await page.goto('/stocks/RELIANCE?exchange=NSE');
+    const askAiLink = page.getByTestId('stock-ask-ai-link');
+    await expect(askAiLink).toBeVisible();
+    await askAiLink.click();
+
+    await expect(page).toHaveURL(/\/assistant/);
+    await expect(page.locator('text=Research Analysis: RELIANCE')).toBeVisible();
+
+    // Open Evidence & Sources drawer if on mobile viewport where it starts collapsed
+    const evidenceHeading = page.locator('text=Evidence & Sources').first();
+    if (!(await evidenceHeading.isVisible())) {
+      await page.click('button[aria-label="Toggle evidence drawer"]');
+    }
+    await expect(evidenceHeading).toBeVisible();
+    await expect(page.locator('text=RELIANCE Grounded Disclosure Snapshot').first()).toBeVisible();
+    if (await page.locator('button[aria-label="Close evidence panel"]').isVisible()) {
+      const box = page.viewportSize();
+      if (box && box.width < 1024) {
+        await page.click('button[aria-label="Close evidence panel"]');
+      }
+    }
+
+    // Send a follow-up question in the same stock-anchored conversation
+    const input = page.locator('textarea[aria-label="Research question input"]');
+    await input.fill('Explain recent catalysts and risk factors');
+    await page.click('button[aria-label="Send research question"]');
+    await expect(page.locator('text=Explain recent catalysts and risk factors')).toBeVisible();
+
+    // Click inline [N1] citation marker to open & highlight citation card
+    await page.locator('button[title="Inspect evidence [N1]"]').first().click();
+    await expect(page.locator('aside[aria-label="Grounded evidence and citations"]:visible').first()).toBeVisible();
+  });
+
+  // 27. Phase 3 Security: Unauthenticated visitor to /assistant is redirected cleanly to /login
+  test('27. Redirects unauthenticated visitors from /assistant to /login', async ({ page }) => {
+    await page.route('**/api/auth/me', async (route) => {
+      await route.fulfill({
+        status: 401,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: false, error: { message: 'Authentication required' } }),
+      });
+    });
+
+    await page.goto('/assistant');
+    await expect(page).toHaveURL(/\/login/);
+  });
 });

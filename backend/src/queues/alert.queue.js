@@ -21,6 +21,9 @@ export function getAlertQueue() {
         removeOnFail: { count: 5000 },
       },
     });
+    alertQueueInstance.on('error', (err) => {
+      logger.warn(`[AlertQueue] Redis/BullMQ queue error: ${err.message}`);
+    });
   }
   return alertQueueInstance;
 }
@@ -80,6 +83,10 @@ export function createAlertWorker(options = {}) {
       jobId: job?.id,
       error: err.message,
     });
+  });
+
+  worker.on('error', (err) => {
+    logger.error(`[AlertWorker] Worker connection error (will auto-reconnect cleanly): ${err.message}`);
   });
 
   return worker;

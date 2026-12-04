@@ -23,6 +23,13 @@ import {
   revokeUserSessionApi,
   getAdminDriftTelemetryApi,
   getAdminSystemSummaryApi,
+  getMonitoringSummaryApi,
+  getDriftReportApi,
+  getDataQualityReportApi,
+  getAdminIngestionTelemetryApi,
+  runDriftEvaluationApi,
+  runDataQualityAuditApi,
+  syncFundamentalsApi,
 } from '../services/api';
 import { Card, Badge, Button } from '../components/ui';
 
@@ -57,7 +64,12 @@ export default function SettingsPage() {
 
   const [driftData, setDriftData] = useState(null);
   const [systemSummary, setSystemSummary] = useState(null);
+  const [monitoringSummary, setMonitoringSummary] = useState(null);
+  const [qualityReport, setQualityReport] = useState(null);
+  const [ingestionTelemetry, setIngestionTelemetry] = useState(null);
   const [adminLoading, setAdminLoading] = useState(false);
+  const [monitoringLoading, setMonitoringLoading] = useState(false);
+  const [actionRunning, setActionRunning] = useState(null);
 
   const [banner, setBanner] = useState(() => {
     if (authResult === 'success') {
@@ -107,19 +119,48 @@ export default function SettingsPage() {
     }
   }, []);
 
+  const loadMonitoringIntelligence = useCallback(async () => {
+    setMonitoringLoading(true);
+    try {
+      const [summaryRes, qualityRes] = await Promise.allSettled([
+        getMonitoringSummaryApi(),
+        getDataQualityReportApi(),
+      ]);
+      if (summaryRes.status === 'fulfilled') {
+        setMonitoringSummary(summaryRes.value?.data || null);
+      }
+      if (qualityRes.status === 'fulfilled') {
+        setQualityReport(qualityRes.value?.data || null);
+      }
+    } finally {
+      setMonitoringLoading(false);
+    }
+  }, []);
+
   const loadAdminDiagnostics = useCallback(async () => {
     if (!isAdmin) return;
     setAdminLoading(true);
     try {
-      const [driftRes, summaryRes] = await Promise.allSettled([
+      const [driftRes, summaryRes, ingestionRes, driftReportRes] = await Promise.allSettled([
         getAdminDriftTelemetryApi(),
         getAdminSystemSummaryApi(),
+        getAdminIngestionTelemetryApi({ limit: 15 }),
+        getDriftReportApi({ limit: 200 }),
       ]);
       if (driftRes.status === 'fulfilled') {
         setDriftData(driftRes.value?.data || null);
       }
       if (summaryRes.status === 'fulfilled') {
         setSystemSummary(summaryRes.value?.data || null);
+      }
+      if (ingestionRes.status === 'fulfilled') {
+        setIngestionTelemetry(ingestionRes.value?.data || null);
+      }
+      if (driftReportRes.status === 'fulfilled' && driftRes.status === 'fulfilled') {
+        setDriftData((prev) => ({
+          ...(prev || {}),
+          empiricalReport: driftReportRes.value?.data || prev?.empiricalReport || null,
+        }));
       }
     } finally {
       setAdminLoading(false);
@@ -129,11 +170,73 @@ export default function SettingsPage() {
   useEffect(() => {
     loadUpstox();
     loadSessions();
-  }, [loadUpstox, loadSessions]);
+    loadMonitoringIntelligence();
+  }, [loadUpstox, loadSessions, loadMonitoringIntelligence]);
 
   useEffect(() => {
     loadAdminDiagnostics();
   }, [loadAdminDiagnostics]);
+
+  const handleRunQualityAudit = async () => {
+    setActionRunning('quality');
+    try {
+      await runDataQualityAuditApi();
+      setBanner({
+        type: 'success',
+        message: 'Market data quality audit completed across canonical equities and financial feeds.',
+      });
+      await loadMonitoringIntelligence();
+    } catch (err) {
+      setBanner({
+        type: 'error',
+        message: err?.message || 'Failed to run market data quality audit.',
+      });
+    } finally {
+      setActionRunning(null);
+    }
+  };
+
+  const handleRunDriftEvaluation = async () => {
+    setActionRunning('drift');
+    try {
+      await runDriftEvaluationApi();
+      setBanner({
+        type: 'success',
+        message: 'Empirical feature drift evaluation completed against pre-quarantine training baselines.',
+      });
+      await Promise.all([loadAdminDiagnostics(), loadMonitoringIntelligence()]);
+    } catch (err) {
+      setBanner({
+        type: 'error',
+        message: err?.message || 'Failed to execute feature drift evaluation.',
+      });
+    } finally {
+      setActionRunning(null);
+    }
+  };
+
+  const handleSyncFundamentals = async () => {
+    setActionRunning('fundamentals');
+    try {
+      const res = await syncFundamentalsApi(true);
+      const data = res?.data;
+      setBanner({
+        type: data?.status === 'FAILED' ? 'error' : 'success',
+        message:
+          data?.status === 'UNCONFIGURED'
+            ? data.message
+            : `Fundamentals sync finished (${data?.status || 'DONE'}): ${data?.upsertedCount ?? 0} snapshots updated.`,
+      });
+      await Promise.all([loadAdminDiagnostics(), loadMonitoringIntelligence()]);
+    } catch (err) {
+      setBanner({
+        type: 'error',
+        message: err?.message || 'Failed to trigger fundamentals synchronization.',
+      });
+    } finally {
+      setActionRunning(null);
+    }
+  };
 
   const handleDisconnectUpstox = async () => {
     setUpstoxActionLoading(true);
@@ -395,6 +498,119 @@ export default function SettingsPage() {
         )}
       </Card>
 
+      {/* Data Intelligence & Pipeline Health (Read-Only for Authenticated Users) */}
+      <Card className="p-5 bg-fintech-card border border-fintech-border space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-fintech-border/70 pb-3">
+          <div className="flex items-center gap-2.5">
+            <Database className="w-5 h-5 text-cyan-400" />
+            <div>
+              <h2 className="text-base font-semibold text-white">
+                Data Intelligence &amp; Pipeline Health
+              </h2>
+              <p className="text-xs text-fintech-muted">
+                OHLCV market data quality audits, fundamentals/news feed freshness, and baseline drift status.
+              </p>
+            </div>
+          </div>
+          <Badge
+            variant={
+              qualityReport?.overallStatus === 'CRITICAL'
+                ? 'danger'
+                : qualityReport?.overallStatus === 'WARNING'
+                  ? 'warning'
+                  : qualityReport?.overallStatus === 'HEALTHY'
+                    ? 'bullish'
+                    : 'neutral'
+            }
+            size="sm"
+            mono
+          >
+            {qualityReport?.overallStatus || (monitoringLoading ? 'LOADING' : 'UNAVAILABLE')}
+          </Badge>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono">
+          <div className="p-3 rounded-lg bg-slate-900/60 border border-fintech-border/70 space-y-1">
+            <div className="text-slate-400">OHLCV DATA QUALITY</div>
+            <div className="text-slate-100 font-bold">
+              {qualityReport ? `${qualityReport.healthyCount ?? 0}/${qualityReport.stocksAudited ?? 0} HEALTHY` : 'LOADING'}
+            </div>
+            <div className="text-slate-400">
+              Warn: {qualityReport?.warningCount ?? 0} • Crit: {qualityReport?.criticalCount ?? 0}
+            </div>
+          </div>
+
+          <div className="p-3 rounded-lg bg-slate-900/60 border border-fintech-border/70 space-y-1">
+            <div className="text-slate-400">FUNDAMENTALS FRESHNESS</div>
+            <div className="text-slate-100 font-bold">
+              {monitoringSummary?.freshness?.fundamentals
+                ? `${monitoringSummary.freshness.fundamentals.totalRecords ?? 0} SNAPSHOTS`
+                : 'N/A'}
+            </div>
+            <div className="text-slate-400 truncate">
+              {monitoringSummary?.freshness?.fundamentals?.status || 'UNKNOWN'} •{' '}
+              {monitoringSummary?.freshness?.fundamentals?.configured ? 'Feed Active' : 'Feed Unconfigured'}
+            </div>
+          </div>
+
+          <div className="p-3 rounded-lg bg-slate-900/60 border border-fintech-border/70 space-y-1">
+            <div className="text-slate-400">NEWS INGESTION FRESHNESS</div>
+            <div className="text-slate-100 font-bold">
+              {monitoringSummary?.freshness?.news
+                ? `${monitoringSummary.freshness.news.totalArticles ?? 0} ARTICLES`
+                : 'N/A'}
+            </div>
+            <div className="text-slate-400 truncate">
+              {monitoringSummary?.freshness?.news?.status || 'UNKNOWN'} • Latest:{' '}
+              {monitoringSummary?.freshness?.news?.latestPublishedAt
+                ? formatTimestamp(monitoringSummary.freshness.news.latestPublishedAt)
+                : 'None'}
+            </div>
+          </div>
+        </div>
+
+        {Array.isArray(qualityReport?.reports) && qualityReport.reports.length > 0 && (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs font-mono border-collapse">
+              <thead>
+                <tr className="border-b border-fintech-border text-slate-400">
+                  <th className="py-2 pr-4">SYMBOL</th>
+                  <th className="py-2 pr-4">BARS</th>
+                  <th className="py-2 pr-4">MISSING SESSIONS</th>
+                  <th className="py-2 pr-4">LATEST BAR</th>
+                  <th className="py-2">STATUS</th>
+                </tr>
+              </thead>
+              <tbody>
+                {qualityReport.reports.slice(0, 10).map((r) => (
+                  <tr key={`${r.symbol}-${r.interval}`} className="border-b border-fintech-border/40 text-slate-200">
+                    <td className="py-2 pr-4 font-bold">{r.symbol}</td>
+                    <td className="py-2 pr-4">{r.barsChecked}</td>
+                    <td className="py-2 pr-4">{r.missingSessionsCount}</td>
+                    <td className="py-2 pr-4">{r.latestCandleDate || 'N/A'}</td>
+                    <td className="py-2">
+                      <Badge
+                        variant={
+                          r.overallStatus === 'CRITICAL'
+                            ? 'danger'
+                            : r.overallStatus === 'WARNING'
+                              ? 'warning'
+                              : 'bullish'
+                        }
+                        size="xs"
+                        mono
+                      >
+                        {r.overallStatus}
+                      </Badge>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+
       {/* Admin Telemetry & Drift Diagnostics */}
       {isAdmin && (
         <Card className="p-5 bg-fintech-card border border-fintech-border space-y-4">
@@ -406,17 +622,50 @@ export default function SettingsPage() {
                   Admin Telemetry & Feature Drift Diagnostics
                 </h2>
                 <p className="text-xs text-fintech-muted">
-                  Read-only role-gated view of ML drift status, PostgreSQL counts, and Redis connectivity.
+                  Role-gated empirical drift controls, PostgreSQL/Redis telemetry, and ingestion job auditing.
                 </p>
               </div>
             </div>
-            <Badge
-              variant={driftData?.monitoringStatus === 'ACTIVE' ? 'bullish' : 'neutral'}
-              size="sm"
-              mono
-            >
-              {driftData?.monitoringStatus || (adminLoading ? 'LOADING' : 'NO_OBSERVATIONS')}
-            </Badge>
+            <div className="flex items-center gap-2 flex-wrap">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={Boolean(actionRunning)}
+                onClick={handleRunDriftEvaluation}
+              >
+                <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${actionRunning === 'drift' ? 'animate-spin' : ''}`} />
+                {actionRunning === 'drift' ? 'Evaluating Drift...' : 'Evaluate Drift'}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={Boolean(actionRunning)}
+                onClick={handleRunQualityAudit}
+              >
+                <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${actionRunning === 'quality' ? 'animate-spin' : ''}`} />
+                {actionRunning === 'quality' ? 'Auditing...' : 'Run Quality Audit'}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={Boolean(actionRunning)}
+                onClick={handleSyncFundamentals}
+              >
+                <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${actionRunning === 'fundamentals' ? 'animate-spin' : ''}`} />
+                {actionRunning === 'fundamentals' ? 'Syncing...' : 'Sync Fundamentals'}
+              </Button>
+              <Badge
+                variant={
+                  driftData?.monitoringStatus === 'ACTIVE' || driftData?.monitoringStatus === 'ACTIVE_IN_MEMORY'
+                    ? 'bullish'
+                    : 'neutral'
+                }
+                size="sm"
+                mono
+              >
+                {driftData?.monitoringStatus || (adminLoading ? 'LOADING' : 'NO_OBSERVATIONS')}
+              </Badge>
+            </div>
           </div>
 
           {systemSummary && (
@@ -450,11 +699,86 @@ export default function SettingsPage() {
                   {systemSummary.mlService?.status || 'UNKNOWN'}
                 </div>
                 <div className="text-slate-400">
-                  Drift Features: {driftData?.monitoredFeatureCount ?? 0}
+                  Drift Features: {driftData?.monitoredFeatureCount ?? 0} • Baseline:{' '}
+                  {driftData?.baselineSource || 'SYNTHETIC_DEFAULT'}
                 </div>
               </div>
             </div>
           )}
+
+          {monitoringSummary?.assistant && (
+            <div className="p-3 rounded-lg bg-slate-900/60 border border-fintech-border/70 flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+              <div className="flex items-center gap-2">
+                <span className="text-slate-400">AI RESEARCH ASSISTANT:</span>
+                <Badge
+                  variant={monitoringSummary.assistant.status === 'OPERATIONAL' ? 'bullish' : 'warning'}
+                  size="xs"
+                  mono
+                >
+                  {monitoringSummary.assistant.status}
+                </Badge>
+                <span className="text-slate-300">
+                  Mode: {monitoringSummary.assistant.llmAdapter?.mode || 'DETERMINISTIC'}
+                </span>
+              </div>
+              <div className="text-slate-400">
+                Requests: {monitoringSummary.assistant.telemetry?.totalRequests ?? 0} • Avg Latency:{' '}
+                {monitoringSummary.assistant.telemetry?.avgLatencyMs ?? 0}ms • Conversations:{' '}
+                {monitoringSummary.assistant.storage?.conversationsCount ?? 0}
+              </div>
+            </div>
+          )}
+
+          {Array.isArray(driftData?.empiricalReport?.perStockSummary) &&
+            driftData.empiricalReport.perStockSummary.length > 0 && (
+              <div className="space-y-2">
+                <h3 className="text-xs font-mono uppercase tracking-wider text-slate-400">
+                  Empirical Stock Drift Summary (Baseline &le; 2026-03-11 vs Post-Quarantine)
+                </h3>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs font-mono border-collapse">
+                    <thead>
+                      <tr className="border-b border-fintech-border text-slate-400">
+                        <th className="py-2 pr-4">SYMBOL</th>
+                        <th className="py-2 pr-4">SEVERITY</th>
+                        <th className="py-2 pr-4">MAX PSI</th>
+                        <th className="py-2 pr-4">MEAN PSI</th>
+                        <th className="py-2 pr-4">WARN / CRIT</th>
+                        <th className="py-2">DETECTED</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {driftData.empiricalReport.perStockSummary.map((row) => (
+                        <tr key={row.symbol} className="border-b border-fintech-border/40 text-slate-200">
+                          <td className="py-2 pr-4 font-bold">{row.symbol}</td>
+                          <td className="py-2 pr-4">
+                            <Badge
+                              variant={
+                                row.overallSeverity === 'CRITICAL'
+                                  ? 'danger'
+                                  : row.overallSeverity === 'WARNING'
+                                    ? 'warning'
+                                    : 'bullish'
+                              }
+                              size="xs"
+                              mono
+                            >
+                              {row.overallSeverity}
+                            </Badge>
+                          </td>
+                          <td className="py-2 pr-4">{Number(row.maxPsi ?? 0).toFixed(4)}</td>
+                          <td className="py-2 pr-4">{Number(row.meanPsi ?? 0).toFixed(4)}</td>
+                          <td className="py-2 pr-4">
+                            {row.warningCount ?? 0} / {row.criticalCount ?? 0}
+                          </td>
+                          <td className="py-2">{formatTimestamp(row.latestDetectedAt)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
 
           {driftEntries.length === 0 ? (
             <p className="text-xs font-mono text-slate-400">
@@ -482,6 +806,52 @@ export default function SettingsPage() {
                   ))}
                 </tbody>
               </table>
+            </div>
+          )}
+
+          {ingestionTelemetry && (
+            <div className="space-y-2 pt-2 border-t border-fintech-border/60">
+              <div className="flex items-center justify-between text-xs font-mono">
+                <span className="text-slate-400 uppercase tracking-wider">
+                  Recent Ingestion Audit &amp; Queue Failures
+                </span>
+                <Badge
+                  variant={(ingestionTelemetry.failedJobsCount || 0) > 0 ? 'warning' : 'neutral'}
+                  size="xs"
+                  mono
+                >
+                  FAILED JOBS: {ingestionTelemetry.failedJobsCount ?? 0}
+                </Badge>
+              </div>
+              {Array.isArray(ingestionTelemetry.ingestionLogs) &&
+              ingestionTelemetry.ingestionLogs.length > 0 ? (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs font-mono border-collapse">
+                    <thead>
+                      <tr className="border-b border-fintech-border text-slate-400">
+                        <th className="py-1.5 pr-4">PROVIDER</th>
+                        <th className="py-1.5 pr-4">OPERATION</th>
+                        <th className="py-1.5 pr-4">STATUS</th>
+                        <th className="py-1.5 pr-4">RECORDS</th>
+                        <th className="py-1.5">AT</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {ingestionTelemetry.ingestionLogs.slice(0, 8).map((log) => (
+                        <tr key={log.id} className="border-b border-fintech-border/40 text-slate-200">
+                          <td className="py-1.5 pr-4">{log.provider}</td>
+                          <td className="py-1.5 pr-4">{log.operation}</td>
+                          <td className="py-1.5 pr-4">{log.status}</td>
+                          <td className="py-1.5 pr-4">{log.recordsProcessed}</td>
+                          <td className="py-1.5">{formatTimestamp(log.createdAt)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="text-xs font-mono text-slate-400">No recent ingestion logs found.</p>
+              )}
             </div>
           )}
         </Card>

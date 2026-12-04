@@ -435,4 +435,91 @@ describe('Milestone 5 — Step 3: Candle Window Ordering, Governance Bounds & Ca
       cacheService.getOrSet = origCacheGetOrSet;
     }
   });
+
+  test('Phase 5: getStockPrices with latest=true returns newest 1000 candles chronologically ascending without oldest-first truncation', async () => {
+    const origStockFindFirst = prisma.stock.findFirst;
+    const origPriceCount = prisma.historicalPrice.count;
+    const origPriceFindMany = prisma.historicalPrice.findMany;
+    const origCacheGetOrSet = cacheService.getOrSet;
+
+    const totalBars = 1250;
+    const allCandles = Array.from({ length: totalBars }, (_, idx) => {
+      const ts = new Date(Date.UTC(2022, 0, 1, 18, 30, 0) + idx * 86400000);
+      return {
+        id: `c-${idx}`,
+        timestamp: ts,
+        open: '800.00',
+        high: '810.00',
+        low: '795.00',
+        close: String((800 + idx).toFixed(2)),
+        volume: BigInt(1000 + idx),
+        interval: '1D',
+        dataSource: 'UPSTOX',
+      };
+    });
+
+    const capturedQueries = [];
+    const capturedKeys = [];
+
+    try {
+      prisma.stock.findFirst = async () => ({
+        id: 'hdfc-id',
+        symbol: 'HDFCBANK',
+        companyName: 'HDFC Bank Limited',
+        isin: 'INE040A01034',
+        instrumentToken: 'NSE_EQ|INE040A01034',
+        exchange: { code: 'NSE' },
+      });
+
+      prisma.historicalPrice.count = async () => allCandles.length;
+      prisma.historicalPrice.findMany = async (args) => {
+        capturedQueries.push(args);
+        const descOrder = args.orderBy?.[0]?.timestamp === 'desc';
+        const ordered = descOrder ? [...allCandles].reverse() : [...allCandles];
+        const skip = args.skip || 0;
+        const take = args.take || 100;
+        return ordered.slice(skip, skip + take);
+      };
+      cacheService.getOrSet = async (key, _ttl, fn) => {
+        capturedKeys.push(key);
+        const data = await fn();
+        return { data, cached: false };
+      };
+
+      const resLatest = createMockRes();
+      await getStockPrices(
+        { params: { id: 'HDFCBANK' }, query: { exchange: 'NSE', interval: '1D', limit: '1000', latest: 'true', page: '1' } },
+        resLatest,
+        (err) => { throw err; }
+      );
+
+      const latestCandles = resLatest.body.data.candles;
+      assert.equal(latestCandles.length, 1000);
+      assert.equal(resLatest.body.data.pagination.totalRecords, 1250);
+      assert.equal(resLatest.body.data.pagination.totalPages, 2);
+      assert.deepEqual(capturedQueries[0].orderBy, [{ timestamp: 'desc' }, { id: 'desc' }]);
+      // Chronological ascending within newest window: index 250 .. 1249
+      assert.equal(latestCandles[0].close, '1050.00');
+      assert.equal(latestCandles[999].close, '2049.00');
+      assert.ok(new Date(latestCandles[0].timestamp) < new Date(latestCandles[999].timestamp));
+
+      // Page 2 with latest=true returns remaining older 250 candles in chronological ascending order (0 .. 249)
+      const resPage2 = createMockRes();
+      await getStockPrices(
+        { params: { id: 'HDFCBANK' }, query: { exchange: 'NSE', interval: '1D', limit: '1000', latest: 'true', page: '2' } },
+        resPage2,
+        (err) => { throw err; }
+      );
+      assert.equal(resPage2.body.data.candles.length, 250);
+      assert.equal(resPage2.body.data.candles[0].close, '800.00');
+      assert.equal(resPage2.body.data.candles[249].close, '1049.00');
+      assert.ok(capturedKeys[0].includes('latest=true'));
+      assert.notEqual(capturedKeys[0], capturedKeys[1]);
+    } finally {
+      prisma.stock.findFirst = origStockFindFirst;
+      prisma.historicalPrice.count = origPriceCount;
+      prisma.historicalPrice.findMany = origPriceFindMany;
+      cacheService.getOrSet = origCacheGetOrSet;
+    }
+  });
 });

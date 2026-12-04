@@ -53,7 +53,7 @@ stocksense/
 
 ### Prerequisites
 - Node.js (v18+) & npm
-- Python (v3.10+)
+- Python (v3.10+; **v3.14.9 verified** for ML service with `xgboost>=3.4.1`, `boto3`, and OpenMP `libomp` on macOS)
 - PostgreSQL (v14+) & Redis (v6+) OR Docker Desktop
 
 > **macOS Note**: On macOS Monterey and later, Apple's AirPlay Receiver listens on port 5000. To avoid collisions, StockSense backend runs on **Port 5001** by default.
@@ -74,7 +74,7 @@ docker compose up -d
 Once PostgreSQL is running (via Docker Desktop or native installation):
 ```bash
 cd backend
-npm run prisma:migrate   # Applies committed Prisma migrations (Phase 1 + Phase 2 schema)
+npm run prisma:migrate   # Applies committed Prisma migrations (14 migrations across Phases 1–3)
 npm run prisma:seed      # Seeds NSE, BSE & verified blue-chip equities
 ```
 
@@ -228,12 +228,37 @@ npm run ingest:historical -- --all --dry-run --mock
   - [x] Milestone 3: Causal Walk-Forward Strategy Backtesting Engine (`/backtesting`)
   - [x] Milestone 4: Company Fundamentals, Corporate Actions & Live Financial News (`/news`)
   - [x] Milestone 5: Intelligent Technical Alerts & Persistent Notification Center (`/alerts`)
-- [ ] **Phase 3: Explainable ML, Sentiment & Research Intelligence**
+- [x] **Phase 3: Explainable ML, Sentiment & Research Intelligence**
   - [x] Multi-Horizon Champion Inference (Logistic Regression, Random Forest, XGBoost) & TreeSHAP Attribution *(delivered in Phase 5C)*
   - [x] Candlestick Pattern Recognition, Support/Resistance & Lexicon Sentiment Fusion *(delivered in Phase 5C & Phase 2)*
-  - [x] Feature Drift Telemetry & Quarantine Governance *(delivered in Phase 5C & Phase 2)*
-  - [ ] **AI Research Assistant** (`/assistant` conversational analysis / RAG workflow — **Deferred**)
+  - [x] **M1 — Data Intelligence & Feature Drift**: OHLCV quality monitoring, PSI/KS drift telemetry, ingestion audits & Quarantine Governance (`docs/`, Settings telemetry)
+  - [x] **M2 — Contextual Sentiment & Grounded Retrieval**: Relevance/recency/reliability weighting, PostgreSQL FTS + Okapi BM25 ranking (`docs/PHASE3_MILESTONE2_CONTEXTUAL_SENTIMENT_RETRIEVAL.md`)
+  - [x] **M3–M6 — AI Research Assistant & Platform Integration**: User-isolated `/assistant` workspace, grounded inline citations (`[P1]`, `[T1]`, `[M1]`, `[N*]`, `[F1]`, `[Q1]`), deterministic synthesis, cross-page "Ask AI" links & validation (`docs/PHASE3_MILESTONE3_TO_6_AI_ASSISTANT_AND_RELEASE.md`)
 - [ ] **Phase 4: Watchlist, Portfolio & Paper Trading Simulation**
   - [x] Persistent User Watchlists, Technical Alerts & Notification Center *(delivered in Phase 1 & Phase 2)*
   - [ ] **Portfolio Analytics & Allocation Tracking** (`/portfolio` — **Deferred**)
   - [ ] **Simulated Paper Trading Engine** (`/paper-trading` — **Deferred**)
+
+---
+
+## 🧠 Phase 3 Status, Verification & Limitations
+
+### Phase 3 Modules & Integration
+- **M1 (Data Intelligence & Drift)**: Automated OHLCV coverage/staleness monitoring (`/api/monitoring/data-quality`), feature drift baselines (`/api/monitoring/drift`), and Settings health diagnostics.
+- **M2 (Contextual Sentiment & Grounded Retrieval)**: Weighted stock-specific news sentiment (`ctx-v2.0.0`), headline deduplication, and parameterized PostgreSQL full-text + BM25 evidence retrieval (`/api/news/search`, `/api/stocks/:id/evidence`).
+- **M3–M5 (AI Research Assistant Backend, Frontend & Integration)**: Persistent `assistant_conversations` and `assistant_messages` models, strict per-user ownership isolation, CSRF protection, Redis sliding-window rate limiting, prompt-injection delimiter filtering, clickable citation markers, responsive mobile drawers, and contextual "Ask AI" entry points on Stock Detail, Technical Indicators, Predictions, Sentiment, News, and Settings.
+
+### Database Migrations & ML Runtime
+- **Database Migrations**: `14` committed Prisma migrations through `20261203100001_phase3_milestone3_ai_assistant` (verified applied to local `stocksense_db`).
+- **ML Runtime**: Verified with Python `3.14.9`, `xgboost 3.4.1`, all `ml-service/requirements.txt` dependencies (including `boto3`), native `/usr/local/lib/libomp.dylib`, and 3 active SHA-256-verified champions (`xgboost_h1_v1.0.0`, `xgboost_h3_v1.0.0`, `random_forest_h5_v1.0.0`).
+
+### Verified Local Test Coverage
+- **Backend (`NODE_ENV=test npm test`)**: `608/608` passed (`139` suites, `0` failed, `0` skipped).
+- **Frontend Unit (`npm test`)**: `114/114` passed (`39` suites, `0` failed, `0` skipped) and Vite production build (`npm run build`) succeeded in `3.52s`.
+- **ML Service (`pytest`)**: `569/569` passed (`0` failed, `0` skipped) in an isolated Python `3.14.9` venv built from `ml-service/requirements.txt` *(note: the persistent `.venv314` currently lacks `boto3`, causing the 13 R2 storage tests to fail when run directly in `.venv314`)*.
+- **Playwright E2E (Mocked API Fixtures)**: `27/27` Chromium and `3/3` Mobile Chrome (`18`, `26`, `27`) passed; plus an unmocked live local Chrome acceptance pass (`RELIANCE` → `TCS` follow-up, citations, drawers, rename, delete, isolation, mobile `393x851`).
+
+### Operational Status & Remaining Limitations
+- **Implemented & Operational Locally**: Authentication/RBAC, Market Data & Charts, Technical Indicators, Multi-Horizon ML Inference & TreeSHAP, Backtesting, Alerts, Monitoring, and Deterministic Citation-Grounded AI Research Assistant (`LLM_PROVIDER=DISABLED`).
+- **Implemented / Configurable (Not Configured by Default)**: Optional external LLM synthesis (`LLM_ENABLED=true`) and external RSS news feeds (`NEWS_RSS_FEED_URLS`) gracefully disclose unconfigured/unavailable states without fabricating evidence; verified company fundamentals rows depend on persisted ingestion for a given symbol.
+- **Not Performed**: Remote production deployment and `origin` Git push/fetch remain outside local verification.

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Newspaper,
   TrendingUp,
@@ -138,10 +139,19 @@ export default function SentimentIntelligenceCard({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Badge variant={sentimentMeta.variant} size="sm" mono>
               {overallLabel} ({formatPolarity(overallPolarity)})
             </Badge>
+            {symbol && (
+              <Link
+                to={`/assistant?symbol=${encodeURIComponent(symbol)}&prompt=${encodeURIComponent(`Summarize recent contextual news sentiment and catalysts for ${symbol}.`)}&autoSend=1`}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-purple-500/15 hover:bg-purple-500/25 border border-purple-500/30 text-[11px] font-mono text-purple-300 transition-colors"
+              >
+                <Sparkles className="w-3 h-3" />
+                <span>Analyze with AI</span>
+              </Link>
+            )}
           </div>
         </div>
 

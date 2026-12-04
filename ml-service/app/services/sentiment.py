@@ -229,6 +229,18 @@ DEFAULT_SAMPLE_NEWS: Dict[str, List[Dict[str, str]]] = {
 }
 
 
+SCORING_VERSION = "ctx-sentiment-v2.0.0"
+
+
+def to_canonical_sentiment_label(label: SentimentLabel) -> str:
+    """Maps legacy 3-state market labels into POSITIVE / NEGATIVE / NEUTRAL."""
+    if label == SentimentLabel.BULLISH:
+        return "POSITIVE"
+    if label == SentimentLabel.BEARISH:
+        return "NEGATIVE"
+    return "NEUTRAL"
+
+
 class FinancialSentimentAnalyzer:
     """
     High-performance rule-based financial sentiment analyzer tailored for Indian market equities.
@@ -332,6 +344,20 @@ class FinancialSentimentAnalyzer:
 
         for h in headlines:
             pol, lbl, conf, drivers = self.analyze_text(h.title)
+            if getattr(h, "summary", None):
+                sum_pol, _, sum_conf, sum_drivers = self.analyze_text(h.summary)
+                if sum_drivers:
+                    pol = round(max(-1.0, min(1.0, 0.75 * pol + 0.25 * sum_pol)), 4)
+                    if pol >= 0.15:
+                        lbl = SentimentLabel.BULLISH
+                    elif pol <= -0.15:
+                        lbl = SentimentLabel.BEARISH
+                    else:
+                        lbl = SentimentLabel.NEUTRAL
+                    conf = round(min(1.0, max(conf, 0.5 + abs(pol) * 0.5, 0.7 * conf + 0.3 * sum_conf)), 4)
+                    for d in sum_drivers:
+                        if d not in drivers and len(drivers) < 6:
+                            drivers.append(d)
             analyzed.append(
                 AnalyzedHeadline(
                     id=h.id,
@@ -340,6 +366,7 @@ class FinancialSentimentAnalyzer:
                     published_at=h.published_at,
                     polarity=pol,
                     label=lbl,
+                    canonical_label=to_canonical_sentiment_label(lbl),
                     confidence=conf,
                     key_drivers=drivers,
                 )

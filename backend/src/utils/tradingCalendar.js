@@ -361,3 +361,56 @@ export function classifyCandleCompleteness({ timestamp, interval = '1D', isFinal
 
   return 'UNKNOWN';
 }
+
+/**
+ * Resolves the latest completed expected Indian equity trading day (YYYY-MM-DD in Asia/Kolkata),
+ * accounting for weekends, official exchange holidays, pre-close market hours, and optional
+ * quarantine ceilings (MARKET_DATA_SERVE_MAX_DATE).
+ *
+ * @param {Date|string} [referenceNow=new Date()]
+ * @param {{ cutoffMinutes?: number, maxDate?: Date|string|null }} [options]
+ * @returns {string} YYYY-MM-DD in Asia/Kolkata
+ */
+export function getLatestExpectedCompletedTradingDay(
+  referenceNow = new Date(),
+  { cutoffMinutes = 16 * 60, maxDate = null } = {}
+) {
+  const nowDate = referenceNow instanceof Date ? referenceNow : new Date(referenceNow);
+  const nowTodayIst = toKolkataDateString(nowDate);
+
+  let effectiveDate = nowDate;
+  if (maxDate) {
+    const parsedMax = maxDate instanceof Date ? maxDate : new Date(maxDate);
+    if (!Number.isNaN(parsedMax.getTime()) && parsedMax.getTime() < nowDate.getTime()) {
+      effectiveDate = parsedMax;
+    }
+  }
+
+  let candidateIst = toKolkataDateString(effectiveDate);
+  const effectiveTodayIst = candidateIst;
+
+  // On an active un-capped trading day before the post-market EOD cutoff (default 16:00 IST),
+  // today's daily EOD candle is not expected to be finalized yet; check starting from yesterday.
+  const isUncappedToday = effectiveTodayIst === nowTodayIst;
+  if (isUncappedToday && isTradingDay(candidateIst)) {
+    const { minutesOfDay } = getKolkataTimeParts(nowDate);
+    if (minutesOfDay < cutoffMinutes) {
+      const [y, m, d] = candidateIst.split('-').map(Number);
+      const prev = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+      prev.setUTCDate(prev.getUTCDate() - 1);
+      candidateIst = prev.toISOString().split('T')[0];
+    }
+  }
+
+  for (let i = 0; i < 14; i++) {
+    if (isTradingDay(candidateIst)) {
+      return candidateIst;
+    }
+    const [y, m, d] = candidateIst.split('-').map(Number);
+    const prev = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+    prev.setUTCDate(prev.getUTCDate() - 1);
+    candidateIst = prev.toISOString().split('T')[0];
+  }
+
+  return candidateIst;
+}

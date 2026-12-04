@@ -13,17 +13,19 @@
 export function getSentimentMeta(label) {
   switch (label?.toUpperCase()) {
     case 'BULLISH':
+    case 'POSITIVE':
       return {
         variant: 'bullish',
-        text: 'BULLISH',
+        text: label.toUpperCase(),
         textColor: 'text-emerald-400',
         bgAccent: 'bg-emerald-500/10 border-emerald-500/30',
         barColor: 'bg-emerald-500',
       };
     case 'BEARISH':
+    case 'NEGATIVE':
       return {
         variant: 'bearish',
-        text: 'BEARISH',
+        text: label.toUpperCase(),
         textColor: 'text-rose-400',
         bgAccent: 'bg-rose-500/10 border-rose-500/30',
         barColor: 'bg-rose-500',

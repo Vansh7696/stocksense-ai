@@ -24,11 +24,12 @@ model User {
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
 
-  watchlists   Watchlist[]
-  sessions     UserSession[]
-  alerts             StockAlert[]
-  alertNotifications AlertNotification[]
-  backtestRuns       BacktestRun[]
+  watchlists             Watchlist[]
+  sessions               UserSession[]
+  alerts                 StockAlert[]
+  alertNotifications     AlertNotification[]
+  backtestRuns           BacktestRun[]
+  assistantConversations AssistantConversation[]
 
   @@map("users")
 }
@@ -114,8 +115,12 @@ model Stock {
   backtestRuns       BacktestRun[]
   fundamentals       CompanyFundamental[]
   corporateActions   CorporateAction[]
-  newsArticles       NewsArticle[]
-  alertNotifications AlertNotification[]
+  newsArticles           NewsArticle[]
+  alertNotifications     AlertNotification[]
+  featureDriftRecords    FeatureDriftRecord[]
+  dataQualityReports     DataQualityReport[]
+  assistantConversations AssistantConversation[]
+  assistantMessages      AssistantMessage[]
 
   @@unique([exchangeId, symbol, segment])
   @@index([symbol])
@@ -348,24 +353,38 @@ model CorporateAction {
 }
 
 model NewsArticle {
-  id                String   @id @default(uuid())
-  stockId           String?
-  symbol            String?  @db.VarChar(32)
-  title             String   @db.VarChar(512)
-  summary           String?  @db.Text
-  source            String   @db.VarChar(128)
-  url               String   @unique @db.VarChar(1024)
-  externalHash      String   @unique @db.VarChar(64)
-  publishedAt       DateTime @db.Timestamptz(3)
-  sentimentPolarity Decimal? @db.Decimal(6, 4)
-  sentimentLabel    String?  @db.VarChar(16)
-  fetchedAt         DateTime @default(now()) @db.Timestamptz(3)
+  id                   String    @id @default(uuid())
+  stockId              String?
+  symbol               String?   @db.VarChar(32)
+  title                String    @db.VarChar(512)
+  summary              String?   @db.Text
+  source               String    @db.VarChar(128)
+  url                  String    @unique @db.VarChar(1024)
+  externalHash         String    @unique @db.VarChar(64)
+  publishedAt          DateTime  @db.Timestamptz(3)
+  publishedAtMissing   Boolean   @default(false)
+  sentimentPolarity    Decimal?  @db.Decimal(6, 4)
+  sentimentLabel       String?   @db.VarChar(16)
+  sentimentConfidence  Decimal?  @db.Decimal(5, 4)
+  relevanceScore       Decimal?  @db.Decimal(5, 4)
+  coverageType         String?   @db.VarChar(24)
+  matchedTerms         Json?
+  sourceReliability    Decimal?  @db.Decimal(5, 4)
+  freshnessScore       Decimal?  @db.Decimal(5, 4)
+  contextualScore      Decimal?  @db.Decimal(6, 4)
+  sentimentExplanation String?   @db.VarChar(512)
+  scoringVersion       String?   @db.VarChar(32)
+  scoredAt             DateTime? @db.Timestamptz(3)
+  fetchedAt            DateTime  @default(now()) @db.Timestamptz(3)
 
-  stock             Stock?   @relation(fields: [stockId], references: [id], onDelete: SetNull)
+  stock                Stock?    @relation(fields: [stockId], references: [id], onDelete: SetNull)
 
   @@index([stockId, publishedAt(sort: Desc)])
   @@index([symbol, publishedAt(sort: Desc)])
   @@index([publishedAt(sort: Desc)])
+  @@index([sentimentLabel, publishedAt(sort: Desc)])
+  @@index([contextualScore, publishedAt(sort: Desc)])
+  @@index([scoringVersion])
   @@map("news_articles")
 }
 
@@ -395,4 +414,120 @@ model AlertNotification {
   @@index([userId, readAt, createdAt(sort: Desc)])
   @@index([alertId, createdAt(sort: Desc)])
   @@map("alert_notifications")
+}
+
+// -------------------------------------------------------------
+// 12. Phase 3 Milestone 1 — Data Intelligence & Drift Telemetry
+// -------------------------------------------------------------
+model FeatureDriftRecord {
+  id                String   @id @default(uuid())
+  stockId           String?
+  symbol            String   @db.VarChar(32)
+  modelId           String?  @db.VarChar(128)
+  horizon           Int?
+  featureName       String   @db.VarChar(64)
+  featureType       String   @db.VarChar(32)
+  statisticalMethod String   @db.VarChar(32)
+  psi               Decimal  @db.Decimal(8, 4)
+  ksStatistic       Decimal? @db.Decimal(8, 4)
+  ksPValue          Decimal? @db.Decimal(8, 6)
+  wassersteinDist   Decimal? @db.Decimal(12, 6)
+  missingRatio      Decimal  @db.Decimal(6, 4)
+  outOfBoundsRatio  Decimal  @db.Decimal(6, 4)
+  baselineMean      Decimal? @db.Decimal(14, 6)
+  currentMean       Decimal? @db.Decimal(14, 6)
+  baselineStd       Decimal? @db.Decimal(14, 6)
+  currentStd        Decimal? @db.Decimal(14, 6)
+  baselineCount     Int
+  currentCount      Int
+  warningThreshold  Decimal  @db.Decimal(6, 4)
+  criticalThreshold Decimal  @db.Decimal(6, 4)
+  severity          String   @db.VarChar(16) // "NORMAL", "WARNING", "CRITICAL"
+  driftStatus       String   @db.VarChar(32) // "STABLE", "MODERATE_DRIFT", "SIGNIFICANT_DRIFT"
+  windowStart       DateTime @db.Timestamptz(3)
+  windowEnd         DateTime @db.Timestamptz(3)
+  detectedAt        DateTime @default(now()) @db.Timestamptz(3)
+
+  stock             Stock?   @relation(fields: [stockId], references: [id], onDelete: SetNull)
+
+  @@index([symbol, featureName, detectedAt(sort: Desc)])
+  @@index([modelId, detectedAt(sort: Desc)])
+  @@index([severity, detectedAt(sort: Desc)])
+  @@index([stockId, detectedAt(sort: Desc)])
+  @@map("feature_drift_records")
+}
+
+model DataQualityReport {
+  id                    String   @id @default(uuid())
+  stockId               String?
+  symbol                String   @db.VarChar(32)
+  exchange              String   @db.VarChar(16)
+  interval              String   @db.VarChar(8)
+  overallStatus         String   @db.VarChar(16) // "HEALTHY", "WARNING", "CRITICAL"
+  barsChecked           Int      @default(0)
+  missingSessionsCount  Int      @default(0)
+  duplicateCandlesCount Int      @default(0)
+  invalidOhlcCount      Int      @default(0)
+  negativeVolumeCount   Int      @default(0)
+  priceSpikeCount       Int      @default(0)
+  outOfOrderCount       Int      @default(0)
+  latestCandleDate      String?  @db.VarChar(16)
+  isStale               Boolean  @default(false)
+  anomalies             Json
+  checkedAt             DateTime @default(now()) @db.Timestamptz(3)
+
+  stock                 Stock?   @relation(fields: [stockId], references: [id], onDelete: SetNull)
+
+  @@index([symbol, interval, checkedAt(sort: Desc)])
+  @@index([overallStatus, checkedAt(sort: Desc)])
+  @@index([stockId, checkedAt(sort: Desc)])
+  @@map("data_quality_reports")
+}
+
+// -------------------------------------------------------------
+// 13. Phase 3 Milestone 3 — AI Research Assistant Conversations
+// -------------------------------------------------------------
+model AssistantConversation {
+  id            String             @id @default(uuid())
+  userId        String
+  title         String             @db.VarChar(160)
+  activeStockId String?
+  activeSymbol  String?            @db.VarChar(32)
+  metadata      Json?
+  lastMessageAt DateTime           @default(now()) @db.Timestamptz(3)
+  createdAt     DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime           @updatedAt @db.Timestamptz(3)
+
+  user          User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activeStock   Stock?             @relation(fields: [activeStockId], references: [id], onDelete: SetNull)
+  messages      AssistantMessage[]
+
+  @@index([userId, lastMessageAt(sort: Desc)])
+  @@index([userId, updatedAt(sort: Desc)])
+  @@index([activeStockId])
+  @@map("assistant_conversations")
+}
+
+model AssistantMessage {
+  id             String                @id @default(uuid())
+  conversationId String
+  role           String                @db.VarChar(16) // "USER", "ASSISTANT", "SYSTEM"
+  content        String                @db.Text
+  intent         String?               @db.VarChar(48)
+  stockId        String?
+  symbol         String?               @db.VarChar(32)
+  status         String                @default("COMPLETED") @db.VarChar(24) // "COMPLETED", "DEGRADED", "ERROR"
+  citations      Json?
+  contextSummary Json?
+  modelMode      String?               @db.VarChar(32) // "DETERMINISTIC_GROUNDED", "OLLAMA", "OPENAI_COMPATIBLE", "DISABLED_FALLBACK"
+  latencyMs      Int?
+  tokenEstimate  Int?
+  createdAt      DateTime              @default(now()) @db.Timestamptz(3)
+
+  conversation   AssistantConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  stock          Stock?                @relation(fields: [stockId], references: [id], onDelete: SetNull)
+
+  @@index([conversationId, createdAt(sort: Asc)])
+  @@index([stockId])
+  @@map("assistant_messages")
 }

@@ -13,7 +13,7 @@ import {
   getStockPredictions,
   getActiveModelChampions,
 } from '../controllers/prediction.controller.js';
-import { getStockSentiment } from '../controllers/sentiment.controller.js';
+import { getStockSentiment, getStockEvidence } from '../controllers/sentiment.controller.js';
 import { getStockPatterns } from '../controllers/pattern.controller.js';
 import { getStockRecommendation } from '../controllers/recommendation.controller.js';
 import {
@@ -97,6 +97,17 @@ router.get(
   requireAuth,
   analyticsRateLimiter,
   getStockSentiment
+);
+
+/**
+ * GET /api/stocks/:id/evidence
+ * Retrieve ranked grounded supporting news evidence and citations for a stock.
+ */
+router.get(
+  '/:id/evidence',
+  requireAuth,
+  analyticsRateLimiter,
+  getStockEvidence
 );
 
 /**

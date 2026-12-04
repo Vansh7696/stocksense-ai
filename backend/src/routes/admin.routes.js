@@ -2,7 +2,16 @@ import { Router } from 'express';
 import prisma from '../config/prisma.js';
 import redisClient, { isRedisReady } from '../config/redis.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
+import { csrfProtection } from '../middleware/csrf.js';
 import mlClientService from '../services/mlClient.service.js';
+import featureDriftService from '../services/monitoring/featureDrift.service.js';
+import {
+  evaluateDrift,
+  runDataQualityAuditHandler,
+  getIngestionTelemetry,
+  syncFundamentalsHandler,
+  recomputeSentimentHandler,
+} from '../controllers/monitoring.controller.js';
 
 const router = Router();
 
@@ -55,23 +64,39 @@ router.all('/instruments/status', (req, res) => {
 /**
  * GET /api/admin/monitoring/drift
  * Read-only feature drift and ML model telemetry diagnostics (ADMIN only).
+ * Preserves live `driftTelemetry` while including empirical per-stock/per-model trends.
  */
 router.get('/monitoring/drift', requireAuth, requireRole('ADMIN'), async (req, res, next) => {
   try {
-    const mlDrift = await mlClientService.getDriftStatus({
-      correlationId: req.correlationId,
-    });
+    const [mlDrift, driftReport] = await Promise.all([
+      mlClientService.getDriftStatus({
+        correlationId: req.correlationId,
+      }).catch(() => null),
+      featureDriftService.getDriftMonitoringReport({
+        limit: 200,
+        correlationId: req.correlationId,
+      }).catch(() => null),
+    ]);
 
     const driftTelemetry = mlDrift?.drift_telemetry || {};
     const monitoredFeatures = Object.keys(driftTelemetry).length;
+    const monitoringStatus =
+      driftReport?.perStockSummary?.length > 0
+        ? driftReport.monitoringStatus
+        : monitoredFeatures > 0
+          ? 'ACTIVE'
+          : 'NO_OBSERVATIONS';
 
     return res.status(200).json({
       success: true,
       data: {
         status: mlDrift?.status || 'success',
-        monitoringStatus: monitoredFeatures > 0 ? 'ACTIVE' : 'NO_OBSERVATIONS',
+        monitoringStatus,
         monitoredFeatureCount: monitoredFeatures,
         driftTelemetry,
+        baselineSource: mlDrift?.baseline_source || driftReport?.baselineSource || 'SYNTHETIC_DEFAULT',
+        thresholds: mlDrift?.thresholds || driftReport?.thresholds || null,
+        empiricalReport: driftReport || null,
         fetchedAt: new Date().toISOString(),
       },
       meta: {
@@ -82,6 +107,36 @@ router.get('/monitoring/drift', requireAuth, requireRole('ADMIN'), async (req, r
     return next(err);
   }
 });
+
+/**
+ * POST /api/admin/monitoring/drift/evaluate
+ * Evaluates empirical feature drift against calibrated non-quarantined baselines (ADMIN + CSRF).
+ */
+router.post('/monitoring/drift/evaluate', requireAuth, requireRole('ADMIN'), csrfProtection, evaluateDrift);
+
+/**
+ * POST /api/admin/monitoring/quality/run
+ * Executes data-quality audit across OHLCV & financial records (ADMIN + CSRF).
+ */
+router.post('/monitoring/quality/run', requireAuth, requireRole('ADMIN'), csrfProtection, runDataQualityAuditHandler);
+
+/**
+ * GET /api/admin/monitoring/ingestion
+ * Returns DataSourceLog ingestion history, freshness stats, and failed BullMQ jobs (ADMIN only).
+ */
+router.get('/monitoring/ingestion', requireAuth, requireRole('ADMIN'), getIngestionTelemetry);
+
+/**
+ * POST /api/admin/fundamentals/sync
+ * Syncs fundamentals snapshots from FUNDAMENTALS_FEED_URL if configured (ADMIN + CSRF).
+ */
+router.post('/fundamentals/sync', requireAuth, requireRole('ADMIN'), csrfProtection, syncFundamentalsHandler);
+
+/**
+ * POST /api/admin/news/recompute-sentiment
+ * Idempotently recalculates contextual sentiment on articles lacking current scoringVersion (ADMIN + CSRF).
+ */
+router.post('/news/recompute-sentiment', requireAuth, requireRole('ADMIN'), csrfProtection, recomputeSentimentHandler);
 
 /**
  * GET /api/admin/system/summary

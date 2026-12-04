@@ -29,6 +29,7 @@ class HeadlineItem(BaseModel):
 
     id: Optional[str] = Field(default=None, description="Unique headline identifier")
     title: str = Field(..., min_length=3, description="Headline text")
+    summary: Optional[str] = Field(default=None, max_length=2000, description="Optional article summary/excerpt")
     source: str = Field(default="Financial News", description="Publisher or news agency")
     published_at: str = Field(..., description="ISO 8601 publication timestamp")
     url: Optional[str] = Field(default=None, description="Article reference URL")
@@ -44,6 +45,7 @@ class AnalyzedHeadline(BaseModel):
     published_at: str
     polarity: float = Field(..., ge=-1.0, le=1.0, description="Signed sentiment polarity in [-1.0, +1.0]")
     label: SentimentLabel
+    canonical_label: Optional[str] = Field(default=None, description="Canonical label: POSITIVE, NEGATIVE, or NEUTRAL")
     confidence: float = Field(..., ge=0.0, le=1.0, description="Confidence in sentiment score")
     key_drivers: List[str] = Field(default_factory=list, description="Terms that drove sentiment score")
 
@@ -73,6 +75,7 @@ class SentimentSummaryResponse(BaseModel):
     status: str = Field("AVAILABLE", description="Availability status: AVAILABLE or UNAVAILABLE")
     data_freshness: str = Field("LIVE", description="Data freshness state: LIVE or UNAVAILABLE")
     is_synthetic: bool = Field(False, description="Whether synthetic or placeholder headlines were used")
+    scoring_version: str = Field("ctx-sentiment-v2.0.0", description="Sentiment engine scoring version")
     message: Optional[str] = Field(None, description="Human-readable status or unavailability explanation")
 
 

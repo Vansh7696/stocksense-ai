@@ -1,6 +1,11 @@
 import React, { useEffect, useRef, useState, useMemo } from 'react';
 import { createChart, ColorType, CrosshairMode } from 'lightweight-charts';
 import { BarChart3, Loader2, Info, TrendingUp, ArrowRight } from 'lucide-react';
+import {
+  processCandleSeriesData,
+  formatCandleTimeIst,
+  formatChartTickMarkIst,
+} from '../../utils/chartCandles';
 
 /**
  * Format Indian Rupee currency with 2 decimals
@@ -23,37 +28,7 @@ function formatVolume(val) {
   return new Intl.NumberFormat('en-IN').format(val);
 }
 
-/**
- * Format timestamp into IST date/time string
- */
-function formatCandleTime(unixSeconds, interval) {
-  if (!unixSeconds) return '—';
-  const d = new Date(unixSeconds * 1000);
-  const isIntraday = interval && !['1D', '1W', '1M'].includes(interval);
-
-  if (isIntraday) {
-    return d.toLocaleString('en-IN', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-      timeZone: 'Asia/Kolkata',
-    }) + ' IST';
-  }
-
-  return d.toLocaleDateString('en-IN', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'Asia/Kolkata',
-  });
-}
-
-/**
- * Interactive TradingView Lightweight Candlestick Chart with Volume Histogram
- */
+// Interactive TradingView Lightweight Candlestick Chart with Volume Histogram
 export default function CandlestickChart({
   candles = [],
   indicatorSeries = null,
@@ -88,69 +63,10 @@ export default function CandlestickChart({
   const [legendData, setLegendData] = useState(null);
 
   // Sanitized, chronological, deduplicated candle series
-  const { sanitizedCandles, sanitizedVolume, latestCandle } = useMemo(() => {
-    if (!candles || candles.length === 0) {
-      return { sanitizedCandles: [], sanitizedVolume: [], latestCandle: null };
-    }
-
-    const formattedC = [];
-    const formattedV = [];
-    let prevTime = null;
-
-    // Strictly sort ascending by timestamp
-    const sorted = [...candles].sort(
-      (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
-    );
-
-    for (const c of sorted) {
-      const timeInSec = Math.floor(new Date(c.timestamp).getTime() / 1000);
-      if (isNaN(timeInSec)) continue;
-
-      // Skip duplicate timestamps to prevent lightweight-charts monotonic assertion failures
-      if (prevTime !== null && timeInSec <= prevTime) {
-        continue;
-      }
-      prevTime = timeInSec;
-
-      const open = parseFloat(c.open);
-      const high = parseFloat(c.high);
-      const low = parseFloat(c.low);
-      const close = parseFloat(c.close);
-      const volume = parseFloat(c.volume || 0);
-
-      if (isNaN(open) || isNaN(high) || isNaN(low) || isNaN(close)) continue;
-
-      formattedC.push({
-        time: timeInSec,
-        open,
-        high,
-        low,
-        close,
-      });
-
-      formattedV.push({
-        time: timeInSec,
-        value: volume,
-        color: close >= open ? 'rgba(16, 185, 129, 0.45)' : 'rgba(239, 68, 68, 0.45)',
-      });
-    }
-
-    const latest = formattedC.length > 0 ? formattedC[formattedC.length - 1] : null;
-    const latestVol = formattedV.length > 0 ? formattedV[formattedV.length - 1] : null;
-
-    return {
-      sanitizedCandles: formattedC,
-      sanitizedVolume: formattedV,
-      latestCandle: latest
-        ? {
-            ...latest,
-            volume: latestVol?.value || 0,
-            change: latest.close - latest.open,
-            changePercent: ((latest.close - latest.open) / (latest.open || 1)) * 100,
-          }
-        : null,
-    };
-  }, [candles]);
+  const { sanitizedCandles, sanitizedVolume, latestCandle } = useMemo(
+    () => processCandleSeriesData(candles),
+    [candles]
+  );
 
   // Keep latest candle ref synchronized to prevent stale closure in crosshair listeners
   useEffect(() => {
@@ -177,6 +93,9 @@ export default function CandlestickChart({
     const chart = createChart(chartContainerRef.current, {
       width: chartContainerRef.current.clientWidth || 800,
       height: height,
+      localization: {
+        timeFormatter: (time) => formatCandleTimeIst(time, interval),
+      },
       layout: {
         background: { type: ColorType.Solid, color: '#090D16' },
         textColor: '#94a3b8',
@@ -214,6 +133,8 @@ export default function CandlestickChart({
         borderColor: '#1e293b',
         timeVisible: isIntraday,
         secondsVisible: false,
+        tickMarkFormatter: (time, tickMarkType, locale) =>
+          formatChartTickMarkIst(time, tickMarkType, locale, interval),
       },
     });
 
@@ -389,7 +310,7 @@ export default function CandlestickChart({
           {legendData && (
             <>
               <div className="text-slate-400 text-[11px]">
-                {formatCandleTime(legendData.time, interval)}
+                {formatCandleTimeIst(legendData.time, interval)}
               </div>
 
               <div className="flex items-center gap-3">

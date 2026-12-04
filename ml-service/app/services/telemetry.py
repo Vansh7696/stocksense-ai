@@ -22,11 +22,18 @@ class MLMetricsRegistry:
         self.drift_metrics: Dict[str, Dict[str, Any]] = {}
 
     def record_feature_drift(
-        self, feature: str, psi: float, status: str, missing_ratio: float = 0.0
+        self,
+        feature: str,
+        psi: float | None,
+        status: str,
+        missing_ratio: float = 0.0,
+        severity: str = "NORMAL",
     ) -> None:
+        clean_psi = round(float(psi), 4) if psi is not None else None
         self.drift_metrics[feature] = {
-            "psi": round(float(psi), 4),
+            "psi": clean_psi,
             "status": status,
+            "severity": severity,
             "missing_ratio": round(float(missing_ratio), 4),
             "updated_at": time.time(),
         }
@@ -93,14 +100,23 @@ class MLMetricsRegistry:
         if self.drift_metrics:
             lines.append("# HELP ml_feature_drift_psi Population Stability Index (PSI) drift metric for model features.")
             lines.append("# TYPE ml_feature_drift_psi gauge")
-            status_map = {"STABLE": 0, "MODERATE_DRIFT": 1, "SIGNIFICANT_DRIFT": 2}
+            status_map = {
+                "STABLE": 0,
+                "MODERATE_DRIFT": 1,
+                "SIGNIFICANT_DRIFT": 2,
+                "MISSING_FEATURE": 3,
+                "INSUFFICIENT_SAMPLE_SIZE": 3,
+                "UNAVAILABLE_EMPIRICAL_BASELINE": 3,
+                "UNKNOWN_BASELINE": 3,
+            }
             for feat, d in self.drift_metrics.items():
-                lines.append(f'ml_feature_drift_psi{{feature="{feat}"}} {d["psi"]}')
+                if d.get("psi") is not None:
+                    lines.append(f'ml_feature_drift_psi{{feature="{feat}"}} {d["psi"]}')
 
-            lines.append("# HELP ml_feature_drift_status Feature drift severity category (0=STABLE, 1=MODERATE, 2=SIGNIFICANT).")
+            lines.append("# HELP ml_feature_drift_status Feature drift severity category (0=STABLE, 1=MODERATE, 2=SIGNIFICANT, 3=UNAVAILABLE/INSUFFICIENT).")
             lines.append("# TYPE ml_feature_drift_status gauge")
             for feat, d in self.drift_metrics.items():
-                code = status_map.get(d["status"], 0)
+                code = status_map.get(d["status"], 3)
                 lines.append(f'ml_feature_drift_status{{feature="{feat}"}} {code}')
 
             lines.append("# HELP ml_feature_missing_ratio Ratio of missing or NaN values observed for feature.")
