@@ -205,10 +205,10 @@ describe('Phase 3 Milestone 3: AI Research Assistant Backend', () => {
     }
   });
 
-  test('3. Context assembler fault isolation when ML service is offline', async () => {
+  test('3. Context assembler fault isolation when ML service is offline & exact mlClient contract', async () => {
     const offlineMl = {
-      calculateIndicators: async () => { throw new Error('ECONNREFUSED ML offline'); },
-      detectPatterns: async () => { throw new Error('ECONNREFUSED ML offline'); },
+      computeIndicators: async () => { throw new Error('ECONNREFUSED ML offline'); },
+      analyzeTechnicalPatterns: async () => { throw new Error('ECONNREFUSED ML offline'); },
       predictMultiHorizon: async () => { throw new Error('ECONNREFUSED ML offline'); },
     };
 
@@ -232,6 +232,77 @@ describe('Phase 3 Milestone 3: AI Research Assistant Backend', () => {
     assert.equal(bundle.technicals.available, false);
     assert.equal(bundle.predictions.available, false);
     assert.ok(bundle.unavailableSources.some((u) => u.source === 'TECHNICAL_INDICATORS'));
+
+    // Verify exact mlClient method signatures & FastAPI response field mapping
+    let calls = [];
+    const mockCandles = Array.from({ length: 205 }, (_, i) => ({
+      timestamp: new Date(Date.UTC(2025, 0, 1 + i)),
+      open: 100 + i,
+      high: 102 + i,
+      low: 99 + i,
+      close: 101 + i,
+      volume: BigInt(100000),
+    }));
+    const stubPrisma = {
+      ...prisma,
+      historicalPrice: {
+        findMany: async () => [...mockCandles].reverse(),
+      },
+    };
+    const contractMl = {
+      computeIndicators: async (sym, c) => {
+        calls.push(['computeIndicators', sym, Array.isArray(c)]);
+        return {
+          warmup_status: 'READY',
+          latest: { timestamp: '2025-07-25T00:00:00.000Z', rsi: 62.4, macd_histogram: 0.5, sma_20: 295.0, atr: 4.1 },
+        };
+      },
+      analyzeTechnicalPatterns: async (c, sym) => {
+        calls.push(['analyzeTechnicalPatterns', sym, Array.isArray(c)]);
+        return { stance: 'BULLISH', patterns: [{ name: 'Hammer', pattern_type: 'BULLISH' }] };
+      },
+      predictMultiHorizon: async (sym, opts) => {
+        calls.push(['predictMultiHorizon', sym, Array.isArray(opts?.candles)]);
+        return {
+          predictions: {
+            1: {
+              horizon: 1,
+              predicted_label: 'UP',
+              probabilities: { DOWN: 0.15, NEUTRAL: 0.25, UP: 0.6 },
+              confidence: 0.6,
+              model_id: 'xgboost_h1_v1.0.0',
+              attributions: [{ feature: 'rsi_14', display_name: 'RSI (14)', direction: 'UP' }],
+            },
+          },
+        };
+      },
+    };
+    const okBundle = await assembleResearchContext({
+      question: 'Technicals and forecast for RELIANCE',
+      intent: ASSISTANT_INTENTS.GENERAL_STOCK_BRIEF,
+      domains: { marketPrice: true, technicals: true, predictions: true, newsAndSentiment: false, fundamentals: false, monitoring: false },
+      stock: relianceStock,
+      prismaClient: stubPrisma,
+      mlClient: contractMl,
+      candleFetcher: async () => ({
+        candles: mockCandles,
+        latestTimestamp: mockCandles[mockCandles.length - 1].timestamp.toISOString(),
+        maxServeDate: null,
+      }),
+    });
+    assert.deepEqual(
+      calls.sort((a, b) => a[0].localeCompare(b[0])),
+      [
+        ['analyzeTechnicalPatterns', 'RELIANCE', true],
+        ['computeIndicators', 'RELIANCE', true],
+        ['predictMultiHorizon', 'RELIANCE', true],
+      ]
+    );
+    assert.equal(okBundle.technicals.available, true);
+    assert.equal(okBundle.technicals.warmupStatus, 'READY');
+    assert.equal(okBundle.predictions.available, true);
+    assert.equal(okBundle.predictions.horizons[0].probUp, 0.6);
+    assert.equal(okBundle.predictions.horizons[0].topAttributions[0].displayName, 'RSI (14)');
   });
 
   test('4. Auth guard, full CRUD lifecycle, follow-up continuity & ownership isolation', async () => {

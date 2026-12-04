@@ -59,6 +59,7 @@ export async function assembleResearchContext({
   stock = null,
   prismaClient = prisma,
   mlClient = mlClientService,
+  candleFetcher = fetchLatestChronologicalCandles,
   correlationId = null,
 }) {
   const citations = [];
@@ -91,7 +92,7 @@ export async function assembleResearchContext({
 
   if (needsCandles) {
     marketPrice = await safeDomainFetch('Market OHLCV', async () => {
-      const { candles, latestTimestamp, maxServeDate } = await fetchLatestChronologicalCandles({
+      const { candles, latestTimestamp, maxServeDate } = await candleFetcher({
         stockId: stock.id,
         interval: '1D',
         limit: 300,
@@ -157,8 +158,8 @@ export async function assembleResearchContext({
             return { available: false, reason: 'No OHLCV candles available to compute technical indicators' };
           }
           const [indRes, patRes] = await Promise.allSettled([
-            mlClient.calculateIndicators(stock.symbol, '1D', candlePayload, { correlationId }),
-            mlClient.detectPatterns(stock.symbol, '1D', candlePayload, { correlationId }),
+            mlClient.computeIndicators(stock.symbol, candlePayload, {}, { correlationId }),
+            mlClient.analyzeTechnicalPatterns(candlePayload, stock.symbol, { correlationId }),
           ]);
 
           if (indRes.status !== 'fulfilled' || !indRes.value?.latest) {
@@ -179,7 +180,7 @@ export async function assembleResearchContext({
             sourceType: 'TECHNICAL_INDICATORS',
             sourceId: `${stock.id}:indicators:${ind.latest.timestamp || 'latest'}`,
             symbol: stock.symbol,
-            title: `${stock.symbol} Technical Indicators (${indRes.value?.metadata?.warmup_status || 'READY'})`,
+            title: `${stock.symbol} Technical Indicators (${ind.warmup_status || ind.metadata?.warmup_status || 'READY'})`,
             timestamp: ind.latest.timestamp || marketPrice?.latestTimestamp || null,
             excerpt: `RSI=${ind.latest.rsi ?? 'n/a'}, MACD Hist=${ind.latest.macd_histogram ?? 'n/a'}, SMA20=${ind.latest.sma_20 ?? 'n/a'}, ATR=${ind.latest.atr ?? 'n/a'}`,
           });
@@ -189,7 +190,7 @@ export async function assembleResearchContext({
             available: true,
             citationId,
             latest: ind.latest,
-            warmupStatus: ind.metadata?.warmup_status || 'READY',
+            warmupStatus: ind.warmup_status || ind.metadata?.warmup_status || 'READY',
             patterns: patternsObj,
           };
         })
@@ -204,12 +205,10 @@ export async function assembleResearchContext({
               reason: `Insufficient candle history (${candlePayload.length}/200 minimum daily sessions required for feature warmup)`,
             };
           }
-          const mlPreds = await mlClient.predictMultiHorizon(
-            stock.symbol,
-            stock.exchange?.code || 'NSE',
-            candlePayload,
-            { correlationId }
-          );
+          const mlPreds = await mlClient.predictMultiHorizon(stock.symbol, {
+            candles: candlePayload,
+            correlationId,
+          });
 
           const horizonList = [];
           const predMap = mlPreds?.predictions || {};
@@ -218,14 +217,18 @@ export async function assembleResearchContext({
             if (!entry) continue;
             const hNum = Number(entry.horizon || String(key).replace(/d/i, ''));
             if (horizonList.some((x) => x.horizon === hNum)) continue;
+            const label = entry.predicted_label || entry.signal || entry.direction || 'NEUTRAL';
             horizonList.push({
               horizon: hNum,
-              signal: entry.signal || entry.direction || 'NEUTRAL',
-              direction: entry.direction || entry.signal || 'NEUTRAL',
-              probUp: entry.prob_up ?? entry.probUp ?? null,
+              signal: label,
+              direction: label,
+              probUp: entry.probabilities?.UP ?? entry.probabilities?.up ?? entry.prob_up ?? entry.probUp ?? null,
               confidence: entry.confidence ?? null,
               modelId: entry.model_id || entry.model?.modelId || null,
-              topAttributions: (entry.attributions || []).slice(0, 3),
+              topAttributions: (entry.attributions || []).slice(0, 3).map((attr) => ({
+                ...attr,
+                displayName: attr.displayName || attr.display_name || attr.feature,
+              })),
             });
           }
 

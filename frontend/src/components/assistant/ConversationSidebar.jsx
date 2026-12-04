@@ -214,16 +214,18 @@ export default function ConversationSidebar({
 
   return (
     <>
-      {/* Desktop sidebar */}
-      <div className="hidden lg:flex h-full">{body}</div>
-
-      {/* Mobile drawer */}
       {isOpenMobile && (
-        <div className="lg:hidden fixed inset-0 z-50 flex">
-          <div className="fixed inset-0 bg-black/60" onClick={onCloseMobile} />
-          <div className="relative z-10 h-full">{body}</div>
-        </div>
+        <div className="lg:hidden fixed inset-0 z-40 bg-black/60" onClick={onCloseMobile} />
       )}
+      <div
+        className={
+          isOpenMobile
+            ? 'fixed inset-y-0 left-0 z-50 flex h-full lg:static lg:z-auto'
+            : 'hidden lg:flex h-full'
+        }
+      >
+        {body}
+      </div>
     </>
   );
 }

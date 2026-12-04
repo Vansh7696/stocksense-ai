@@ -1006,6 +1006,14 @@ export async function setupApiMocks(page) {
     });
   });
 
+  await page.route('**/api/admin/monitoring/ingestion*', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: true, data: { totalLogsReturned: 0, ingestionLogs: [], failedJobsCount: 0 } }),
+    });
+  });
+
   await page.route('**/api/monitoring/retrieval*', async (route) => {
     await route.fulfill({
       status: 200,
