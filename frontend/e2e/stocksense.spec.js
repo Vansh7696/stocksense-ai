@@ -568,7 +568,7 @@ test.describe('StockSense AI — Master E2E Browser Test Suite (Milestone 6D.3)'
     await expect(symbolInput).toHaveValue('TCS');
     await expect(dropdown).toBeHidden();
 
-    expect(priceCalls.length).toBeGreaterThanOrEqual(1);
+    await expect.poll(() => priceCalls.length).toBeGreaterThanOrEqual(1);
     const lastPriceUrl = new URL(priceCalls[priceCalls.length - 1]);
     expect(lastPriceUrl.searchParams.get('interval')).toBe('1D');
     expect(lastPriceUrl.searchParams.get('limit')).toBe('1');
@@ -585,5 +585,50 @@ test.describe('StockSense AI — Master E2E Browser Test Suite (Milestone 6D.3)'
     await expect(estimate).toContainText('Estimated Order Value (Indicative)');
     await expect(estimate).toContainText('7,781.00');
     await expect(estimate).toContainText('Pre-trade estimate from latest stored 1D close; final execution price is settled server-side.');
+  });
+
+  // 34. React Router 7: Unknown route renders 404 NotFoundPage and navigation buttons recover cleanly
+  test('34. Unknown route renders 404 NotFoundPage and navigation buttons recover cleanly', async ({ page }) => {
+    await page.goto('/this-route-does-not-exist');
+    await expect(page.getByText('HTTP 404')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Page Not Found' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Stock Explorer' }).click();
+    await expect(page).toHaveURL(/\/stocks$/);
+
+    await page.goto('/another-missing-route-404');
+    await expect(page.getByRole('heading', { name: 'Page Not Found' })).toBeVisible();
+    await page.getByRole('button', { name: 'Go Back' }).click();
+    await expect(page).toHaveURL(/\/stocks$/);
+
+    await page.goto('/final-missing-route-404');
+    await page.getByRole('button', { name: 'Dashboard' }).click();
+    await expect(page).toHaveURL(/\/$/);
+  });
+
+  // 35. React Router 7: Dynamic stock detail and explorer query parameters survive direct reload without loops
+  test('35. Dynamic stock detail and explorer query parameters survive direct reload without loops', async ({ page }) => {
+    await page.goto('/stocks/RELIANCE?exchange=NSE&interval=15m');
+    await expect(page).toHaveURL(/\/stocks\/RELIANCE/);
+    expect(page.url()).toContain('exchange=NSE');
+    expect(page.url()).toContain('interval=15m');
+
+    await page.reload();
+    await expect(page).toHaveURL(/\/stocks\/RELIANCE/);
+    expect(page.url()).toContain('exchange=NSE');
+    expect(page.url()).toContain('interval=15m');
+    await expect(page.getByText('HTTP 404')).not.toBeVisible();
+
+    await page.goto('/stocks?search=INFY&exchange=NSE');
+    await expect(page).toHaveURL(/\/stocks/);
+    await page.waitForTimeout(300);
+    expect(page.url()).toContain('search=INFY');
+    expect(page.url()).toContain('exchange=NSE');
+
+    await page.reload();
+    await expect(page).toHaveURL(/\/stocks/);
+    expect(page.url()).toContain('search=INFY');
+    expect(page.url()).toContain('exchange=NSE');
+    await expect(page.getByText('HTTP 404')).not.toBeVisible();
   });
 });
