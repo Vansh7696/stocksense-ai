@@ -22,12 +22,12 @@ import {
 const router = Router();
 
 const portfolioIdParams = z.object({
-  id: z.string().uuid('Invalid portfolio ID format'),
+  id: z.guid('Invalid portfolio ID format'),
 });
 
 const holdingIdParams = z.object({
-  id: z.string().uuid('Invalid portfolio ID format'),
-  holdingId: z.string().uuid('Invalid holding ID format'),
+  id: z.guid('Invalid portfolio ID format'),
+  holdingId: z.guid('Invalid holding ID format'),
 });
 
 const createPortfolioSchema = z.object({
