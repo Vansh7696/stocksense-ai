@@ -38,7 +38,7 @@ function createIsolatedValidateApp(schema, source = 'body') {
 describe('Phase 5.2 Wave 2A: Validation Middleware Compatibility', () => {
   test('1. Passes valid body, params, and query and assigns trimmed parsed values', async () => {
     const bodySchema = z3.object({ name: z3.string().trim().min(1).max(120) });
-    const paramsSchema = z3.object({ id: z3.string().uuid('Invalid portfolio ID format') });
+    const paramsSchema = z3.object({ id: z3.guid('Invalid portfolio ID format') });
     const querySchema = z3.object({ range: z3.string().trim().max(12).optional() });
 
     const bodyRes = await request(createIsolatedValidateApp(bodySchema, 'body'))
@@ -80,7 +80,7 @@ describe('Phase 5.2 Wave 2A: Validation Middleware Compatibility', () => {
     });
     assert.equal(bodyRes.body.error.details[1].field, 'count');
 
-    const paramsSchema = z3.object({ id: z3.string().uuid('Invalid ID') });
+    const paramsSchema = z3.object({ id: z3.guid('Invalid ID') });
     const paramsRes = await request(createIsolatedValidateApp(paramsSchema, 'params'))
       .get('/test/not-a-uuid');
     assert.equal(paramsRes.status, 400);

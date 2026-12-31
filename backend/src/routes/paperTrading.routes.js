@@ -13,7 +13,7 @@ import {
 const router = Router();
 
 const executeOrderSchema = z.object({
-  portfolioId: z.string().uuid('Invalid portfolio ID format'),
+  portfolioId: z.guid('Invalid portfolio ID format'),
   stockIdentifier: z.string().trim().min(1).max(80).optional(),
   symbol: z.string().trim().min(1).max(32).optional(),
   exchange: z.string().trim().max(16).nullable().optional(),
@@ -27,7 +27,7 @@ const executeOrderSchema = z.object({
 });
 
 const ordersQuerySchema = z.object({
-  portfolioId: z.string().uuid('Invalid portfolio ID format').optional(),
+  portfolioId: z.guid('Invalid portfolio ID format').optional(),
   symbol: z.string().trim().max(32).optional(),
   side: z.string().trim().max(16).optional(),
   status: z.string().trim().max(16).optional(),
@@ -36,7 +36,7 @@ const ordersQuerySchema = z.object({
 });
 
 const ledgerQuerySchema = z.object({
-  portfolioId: z.string().uuid('Invalid portfolio ID format').optional(),
+  portfolioId: z.guid('Invalid portfolio ID format').optional(),
   entryType: z.string().trim().max(32).optional(),
   page: z.string().optional(),
   limit: z.string().optional(),
