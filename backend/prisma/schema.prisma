@@ -30,6 +30,9 @@ model User {
   alertNotifications     AlertNotification[]
   backtestRuns           BacktestRun[]
   assistantConversations AssistantConversation[]
+  portfolios             Portfolio[]
+  paperOrders            PaperOrder[]
+  cashLedgerEntries      VirtualCashLedger[]
 
   @@map("users")
 }
@@ -121,6 +124,8 @@ model Stock {
   dataQualityReports     DataQualityReport[]
   assistantConversations AssistantConversation[]
   assistantMessages      AssistantMessage[]
+  portfolioHoldings      PortfolioHolding[]
+  paperOrders            PaperOrder[]
 
   @@unique([exchangeId, symbol, segment])
   @@index([symbol])
@@ -530,4 +535,111 @@ model AssistantMessage {
   @@index([conversationId, createdAt(sort: Asc)])
   @@index([stockId])
   @@map("assistant_messages")
+}
+
+// -------------------------------------------------------------
+// 14. Phase 4 Milestone 1 — Portfolio Management
+// -------------------------------------------------------------
+model Portfolio {
+  id                 String             @id @default(uuid())
+  userId             String
+  name               String             @db.VarChar(120)
+  description        String?            @db.VarChar(500)
+  portfolioType      String             @default("MANUAL") @db.VarChar(24) // "MANUAL" | "PAPER_TRADING"
+  status             String             @default("ACTIVE") @db.VarChar(16) // "ACTIVE" | "ARCHIVED"
+  currency           String             @default("INR") @db.VarChar(8)
+  initialCashBalance Decimal            @default(0) @db.Decimal(18, 4)
+  cashBalance        Decimal            @default(0) @db.Decimal(18, 4)
+  realizedPnl        Decimal            @default(0) @db.Decimal(18, 4)
+  isDefault          Boolean            @default(false)
+  archivedAt         DateTime?          @db.Timestamptz(3)
+  createdAt          DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime           @updatedAt @db.Timestamptz(3)
+
+  user               User               @relation(fields: [userId], references: [id], onDelete: Restrict)
+  holdings           PortfolioHolding[]
+  orders             PaperOrder[]
+  cashLedger         VirtualCashLedger[]
+
+  @@unique([id, userId])
+  @@index([userId, status, updatedAt(sort: Desc)])
+  @@map("portfolios")
+}
+
+model PortfolioHolding {
+  id              String    @id @default(uuid())
+  portfolioId     String
+  stockId         String
+  quantity        Int
+  averageBuyPrice Decimal   @db.Decimal(14, 4)
+  investedAmount  Decimal   @db.Decimal(18, 4)
+  realizedPnl     Decimal   @default(0) @db.Decimal(18, 4)
+  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
+
+  portfolio       Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Restrict)
+  stock           Stock     @relation(fields: [stockId], references: [id], onDelete: Restrict)
+
+  @@unique([portfolioId, stockId])
+  @@index([portfolioId, quantity])
+  @@index([stockId])
+  @@map("portfolio_holdings")
+}
+
+// -------------------------------------------------------------
+// 15. Phase 4 Milestone 2 — Paper Trading & Virtual Cash Ledger
+// -------------------------------------------------------------
+model PaperOrder {
+  id              String             @id @default(uuid())
+  portfolioId     String
+  userId          String
+  stockId         String
+  side            String             @db.VarChar(8)  // "BUY" | "SELL"
+  orderType       String             @default("MARKET") @db.VarChar(16)
+  quantity        Int
+  executedPrice   Decimal?           @db.Decimal(14, 4)
+  totalValue      Decimal?           @db.Decimal(18, 4)
+  realizedPnl     Decimal?           @db.Decimal(18, 4)
+  priceTimestamp  DateTime?          @db.Timestamptz(3)
+  priceSource     String?            @db.VarChar(32)
+  priceBasis      String             @default("HISTORICAL_CLOSE_1D") @db.VarChar(32)
+  status          String             @default("EXECUTED") @db.VarChar(24) // "EXECUTED" | "REJECTED"
+  rejectionReason String?            @db.VarChar(256)
+  idempotencyKey  String?            @db.VarChar(80)
+  requestHash     String?            @db.VarChar(64)
+  notes           String?            @db.VarChar(280)
+  executedAt      DateTime           @default(now()) @db.Timestamptz(3)
+
+  portfolio       Portfolio          @relation(fields: [portfolioId, userId], references: [id, userId], onDelete: Restrict)
+  user            User               @relation(fields: [userId], references: [id], onDelete: Restrict)
+  stock           Stock              @relation(fields: [stockId], references: [id], onDelete: Restrict)
+  cashLedgerEntry VirtualCashLedger?
+
+  @@unique([id, portfolioId, userId])
+  @@unique([portfolioId, idempotencyKey])
+  @@index([portfolioId, executedAt(sort: Desc)])
+  @@index([userId, executedAt(sort: Desc)])
+  @@index([stockId])
+  @@map("paper_orders")
+}
+
+model VirtualCashLedger {
+  id           String      @id @default(uuid())
+  portfolioId  String
+  userId       String
+  orderId      String?     @unique
+  entryType    String      @db.VarChar(32) // "INITIAL_DEPOSIT" | "CASH_TOPUP" | "CASH_WITHDRAW" | "BUY_DEBIT" | "SELL_CREDIT"
+  amount       Decimal     @db.Decimal(18, 4)
+  balanceAfter Decimal     @db.Decimal(18, 4)
+  description  String      @db.VarChar(256)
+  createdAt    DateTime    @default(now()) @db.Timestamptz(3)
+
+  portfolio    Portfolio   @relation(fields: [portfolioId, userId], references: [id, userId], onDelete: Restrict)
+  user         User        @relation(fields: [userId], references: [id], onDelete: Restrict)
+  order        PaperOrder? @relation(fields: [orderId, portfolioId, userId], references: [id, portfolioId, userId], onDelete: Restrict)
+
+  @@unique([orderId, portfolioId, userId])
+  @@index([portfolioId, createdAt(sort: Desc)])
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("virtual_cash_ledger")
 }

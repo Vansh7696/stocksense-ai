@@ -12,7 +12,7 @@ import mlClientService from '../services/mlClient.service.js';
 import { resolveStockIdentifier } from './stock.controller.js';
 import { AppError } from '../middleware/errorHandler.js';
 import {
-  ALLOWED_PRICE_INTERVALS,
+  resolveCanonicalIntervalOrThrow,
   fetchLatestChronologicalCandles,
 } from '../utils/candleQuery.js';
 
@@ -35,17 +35,11 @@ export async function getStockIndicators(req, res, next) {
     const { id } = req.params;
     const {
       exchange,
-      interval = '1D',
+      interval: rawInterval = '1D',
       limit = '500',
     } = req.query;
 
-    if (!ALLOWED_PRICE_INTERVALS.has(interval)) {
-      throw new AppError(
-        `Invalid interval "${interval}". Allowed intervals: ${Array.from(ALLOWED_PRICE_INTERVALS).join(', ')}`,
-        400,
-        'INVALID_INTERVAL'
-      );
-    }
+    const interval = resolveCanonicalIntervalOrThrow(rawInterval);
 
     const parsedLimit = Math.min(Math.max(parseInt(limit, 10) || 500, 1), 1000);
 
@@ -142,18 +136,12 @@ export async function getStockFeatures(req, res, next) {
     const { id } = req.params;
     const {
       exchange,
-      interval = '1D',
+      interval: rawInterval = '1D',
       limit = '500',
       dropNa = 'false',
     } = req.query;
 
-    if (!ALLOWED_PRICE_INTERVALS.has(interval)) {
-      throw new AppError(
-        `Invalid interval "${interval}". Allowed intervals: ${Array.from(ALLOWED_PRICE_INTERVALS).join(', ')}`,
-        400,
-        'INVALID_INTERVAL'
-      );
-    }
+    const interval = resolveCanonicalIntervalOrThrow(rawInterval);
 
     const parsedLimit = Math.min(Math.max(parseInt(limit, 10) || 500, 1), 1000);
     const shouldDropNa = dropNa === 'true';

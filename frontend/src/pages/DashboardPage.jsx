@@ -94,17 +94,17 @@ export default function DashboardPage() {
       {/* ----------------------------------------------------------------- */}
       {/* 1. Header Banner & Platform Status Overview                       */}
       {/* ----------------------------------------------------------------- */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between pb-4 border-b border-fintech-border/80 gap-4">
+      <div className="flex flex-col md:flex-row md:items-center justify-between pb-4 border-b border-slate-200 gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
               Indian Equity Intelligence
             </h1>
             <Badge variant="info" size="xs">
               NSE / BSE
             </Badge>
           </div>
-          <p className="text-xs text-fintech-muted mt-1 max-w-xl leading-relaxed">
+          <p className="text-xs text-slate-500 mt-1 max-w-xl leading-relaxed">
             Quantitative equity analytics, verified exchange master instruments, and algorithmic insights.
           </p>
         </div>
@@ -153,19 +153,19 @@ export default function DashboardPage() {
           <>
             {/* Total Verified Instruments */}
             <Card padding="md" hoverable>
-              <div className="flex items-center justify-between text-fintech-muted text-xs font-medium">
+              <div className="flex items-center justify-between text-slate-500 text-xs font-medium">
                 <span>Tracked Instruments</span>
-                <Building2 className="w-4 h-4 text-blue-400" />
+                <Building2 className="w-4 h-4 text-blue-600" />
               </div>
               <div className="mt-2.5 flex items-baseline justify-between">
-                <span className="text-2xl font-bold font-mono text-white">
+                <span className="text-2xl font-bold font-mono text-slate-900">
                   {totalInstruments.toLocaleString()}
                 </span>
                 <Badge variant="cyan" size="xs">
                   Active in DB
                 </Badge>
               </div>
-              <p className="text-[11px] text-slate-400 mt-2 font-mono flex items-center justify-between border-t border-fintech-border/60 pt-2">
+              <p className="text-[11px] text-slate-500 mt-2 font-mono flex items-center justify-between border-t border-slate-100 pt-2">
                 <span>{equityCount} Equities</span>
                 <span>{indexCount} Benchmark Indices</span>
               </p>
@@ -173,19 +173,19 @@ export default function DashboardPage() {
 
             {/* Exchange Distribution */}
             <Card padding="md" hoverable>
-              <div className="flex items-center justify-between text-fintech-muted text-xs font-medium">
+              <div className="flex items-center justify-between text-slate-500 text-xs font-medium">
                 <span>Exchange Coverage</span>
-                <Globe2 className="w-4 h-4 text-emerald-400" />
+                <Globe2 className="w-4 h-4 text-emerald-600" />
               </div>
               <div className="mt-2.5 flex items-baseline justify-between">
-                <span className="text-2xl font-bold font-mono text-white">
-                  {nseCount} <span className="text-sm font-sans font-normal text-slate-400">NSE</span> / {bseCount} <span className="text-sm font-sans font-normal text-slate-400">BSE</span>
+                <span className="text-2xl font-bold font-mono text-slate-900">
+                  {nseCount} <span className="text-sm font-sans font-normal text-slate-500">NSE</span> / {bseCount} <span className="text-sm font-sans font-normal text-slate-500">BSE</span>
                 </span>
                 <Badge variant="neutral" size="xs">
                   Dual Exchange
                 </Badge>
               </div>
-              <p className="text-[11px] text-slate-400 mt-2 font-mono flex items-center justify-between border-t border-fintech-border/60 pt-2">
+              <p className="text-[11px] text-slate-500 mt-2 font-mono flex items-center justify-between border-t border-slate-100 pt-2">
                 <span>NSE Bluechips: 100%</span>
                 <span>BSE Verified: Active</span>
               </p>
@@ -193,12 +193,12 @@ export default function DashboardPage() {
 
             {/* Indian Market Hours */}
             <Card padding="md" hoverable>
-              <div className="flex items-center justify-between text-fintech-muted text-xs font-medium">
+              <div className="flex items-center justify-between text-slate-500 text-xs font-medium">
                 <span>Indian Market Session</span>
-                <Clock className="w-4 h-4 text-amber-400" />
+                <Clock className="w-4 h-4 text-amber-600" />
               </div>
               <div className="mt-2.5 flex items-baseline justify-between">
-                <span className="text-lg font-bold font-mono text-white">
+                <span className="text-lg font-bold font-mono text-slate-900">
                   {marketStatus.label}
                 </span>
                 <Badge
@@ -209,23 +209,23 @@ export default function DashboardPage() {
                   {marketStatus.weekday}
                 </Badge>
               </div>
-              <p className="text-[11px] text-slate-400 mt-2 font-mono truncate border-t border-fintech-border/60 pt-2">
+              <p className="text-[11px] text-slate-500 mt-2 font-mono truncate border-t border-slate-100 pt-2">
                 {marketStatus.sublabel}
               </p>
             </Card>
 
             {/* Broker Gateway Integration */}
             <Card padding="md" hoverable>
-              <div className="flex items-center justify-between text-fintech-muted text-xs font-medium">
+              <div className="flex items-center justify-between text-slate-500 text-xs font-medium">
                 <span>Upstox API V3 Gateway</span>
                 {isUpstoxConnected ? (
-                  <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                  <ShieldCheck className="w-4 h-4 text-emerald-600" />
                 ) : (
-                  <ShieldAlert className="w-4 h-4 text-amber-400" />
+                  <ShieldAlert className="w-4 h-4 text-amber-600" />
                 )}
               </div>
               <div className="mt-2.5 flex items-baseline justify-between">
-                <span className="text-base font-bold font-mono text-white truncate max-w-[170px]">
+                <span className="text-base font-bold font-mono text-slate-900 truncate max-w-[170px]">
                   {overview?.provider?.status || 'STANDBY'}
                 </span>
                 <Badge
@@ -236,9 +236,9 @@ export default function DashboardPage() {
                   {isUpstoxConnected ? 'CONNECTED' : 'AUTH PENDING'}
                 </Badge>
               </div>
-              <div className="text-[11px] text-slate-400 mt-2 font-mono flex items-center justify-between border-t border-fintech-border/60 pt-2">
+              <div className="text-[11px] text-slate-500 mt-2 font-mono flex items-center justify-between border-t border-slate-100 pt-2">
                 <span className="truncate">Rate Limit: 5 req/s</span>
-                <Link to="/settings" className="text-blue-400 hover:text-blue-300">
+                <Link to="/settings" className="text-blue-600 hover:text-blue-700 font-medium">
                   Settings
                 </Link>
               </div>
@@ -253,11 +253,11 @@ export default function DashboardPage() {
       <div className="space-y-3">
         <div className="flex items-center justify-between px-1">
           <div>
-            <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-200 font-mono flex items-center gap-2">
-              <BarChart3 className="w-4 h-4 text-blue-400" />
+            <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-800 font-mono flex items-center gap-2">
+              <BarChart3 className="w-4 h-4 text-blue-600" />
               Verified Benchmark Indices
             </h2>
-            <p className="text-xs text-fintech-muted mt-0.5">
+            <p className="text-xs text-slate-500 mt-0.5">
               Authentic exchange indices registered in PostgreSQL. Zero fabricated price feeds.
             </p>
           </div>
@@ -295,7 +295,7 @@ export default function DashboardPage() {
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="text-base font-bold font-mono text-white">
+                        <span className="text-base font-bold font-mono text-slate-900">
                           {index.symbol}
                         </span>
                         <Badge variant={isNse ? 'info' : 'purple'} size="xs">
@@ -305,14 +305,14 @@ export default function DashboardPage() {
                           {index.segment}
                         </Badge>
                       </div>
-                      <p className="text-xs text-slate-400 mt-1 font-sans">
+                      <p className="text-xs text-slate-500 mt-1 font-sans">
                         {index.companyName}
                       </p>
                     </div>
 
                     {hasPrice ? (
                       <div className="text-right font-mono">
-                        <div className="text-base font-bold text-white tabular-nums">
+                        <div className="text-base font-bold text-slate-900 tabular-nums">
                           {Number(lc.close).toLocaleString('en-IN', {
                             minimumFractionDigits: 2,
                             maximumFractionDigits: 2,
@@ -320,7 +320,7 @@ export default function DashboardPage() {
                         </div>
                         <div
                           className={`text-[11px] font-semibold flex items-center justify-end gap-1 tabular-nums ${
-                            isPos ? 'text-emerald-400' : 'text-rose-400'
+                            isPos ? 'text-emerald-600' : 'text-rose-600'
                           }`}
                         >
                           {isPos ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
@@ -333,7 +333,7 @@ export default function DashboardPage() {
                       </div>
                     ) : (
                       <div className="text-right">
-                        <span className="text-xs px-2 py-0.5 rounded bg-fintech-surface border border-fintech-border text-slate-300 font-mono">
+                        <span className="text-xs px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-600 font-mono">
                           INDEX
                         </span>
                       </div>
@@ -341,16 +341,16 @@ export default function DashboardPage() {
                   </div>
 
                   {/* Feed / Candle Freshness Footer (Never Fabricates Prices) */}
-                  <div className="mt-4 pt-3 border-t border-fintech-border/60 flex flex-col sm:flex-row sm:items-center justify-between text-xs font-mono text-slate-400 gap-2">
+                  <div className="mt-4 pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between text-xs font-mono text-slate-500 gap-2">
                     <div className="flex items-center gap-1.5 truncate max-w-sm">
-                      <span className="text-slate-500">Key:</span>
-                      <span className="text-slate-300 truncate" title={index.instrumentToken}>
+                      <span className="text-slate-400">Key:</span>
+                      <span className="text-slate-700 truncate" title={index.instrumentToken}>
                         {index.instrumentToken}
                       </span>
                     </div>
 
                     {hasPrice ? (
-                      <div className="flex items-center gap-1.5 text-[11px] text-emerald-400/90 shrink-0">
+                      <div className="flex items-center gap-1.5 text-[11px] text-emerald-600 shrink-0">
                         <CheckCircle2 className="w-3.5 h-3.5" />
                         <span>
                           EOD {lc.timestamp ? String(lc.timestamp).split('T')[0] : 'Verified'}
@@ -358,7 +358,7 @@ export default function DashboardPage() {
                         </span>
                       </div>
                     ) : (
-                      <div className="flex items-center gap-1 text-[11px] text-amber-400/90 shrink-0">
+                      <div className="flex items-center gap-1 text-[11px] text-amber-700 shrink-0">
                         <AlertCircle className="w-3.5 h-3.5" />
                         <span>{isUpstoxConnected ? 'Feed Ready' : 'Feed Awaiting OAuth'}</span>
                       </div>
@@ -405,9 +405,9 @@ export default function DashboardPage() {
                 <Skeleton className="h-24 w-full" />
               </div>
             ) : !hasBreadth ? (
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-2 text-xs font-mono text-slate-400">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-2 text-xs font-mono text-slate-600">
                 <div className="flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 text-amber-400 shrink-0" />
+                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
                   <span>
                     No persisted daily OHLCV candles available yet to derive authentic market breadth or top movers.
                   </span>
@@ -419,34 +419,34 @@ export default function DashboardPage() {
             ) : (
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
                 {/* Advance / Decline Breadth Meter */}
-                <div className="p-4 rounded-xl bg-fintech-surface/60 border border-fintech-border/60 flex flex-col justify-between">
+                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col justify-between">
                   <div>
-                    <div className="text-[11px] font-mono uppercase tracking-wider text-slate-400 mb-3">
+                    <div className="text-[11px] font-mono uppercase tracking-wider text-slate-500 mb-3">
                       Advance / Decline Ratio
                     </div>
                     <div className="grid grid-cols-3 gap-2 text-center font-mono">
-                      <div className="p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/20">
-                        <div className="text-lg font-bold text-emerald-400 tabular-nums">
+                      <div className="p-2 rounded-lg bg-emerald-50 border border-emerald-200">
+                        <div className="text-lg font-bold text-emerald-600 tabular-nums">
                           {breadth.advances}
                         </div>
-                        <div className="text-[10px] text-slate-400 uppercase">Advances</div>
+                        <div className="text-[10px] text-slate-500 uppercase">Advances</div>
                       </div>
-                      <div className="p-2 rounded-lg bg-rose-500/10 border border-rose-500/20">
-                        <div className="text-lg font-bold text-rose-400 tabular-nums">
+                      <div className="p-2 rounded-lg bg-rose-50 border border-rose-200">
+                        <div className="text-lg font-bold text-rose-600 tabular-nums">
                           {breadth.declines}
                         </div>
-                        <div className="text-[10px] text-slate-400 uppercase">Declines</div>
+                        <div className="text-[10px] text-slate-500 uppercase">Declines</div>
                       </div>
-                      <div className="p-2 rounded-lg bg-slate-500/10 border border-slate-500/20">
-                        <div className="text-lg font-bold text-slate-300 tabular-nums">
+                      <div className="p-2 rounded-lg bg-white border border-slate-200">
+                        <div className="text-lg font-bold text-slate-700 tabular-nums">
                           {breadth.unchanged}
                         </div>
-                        <div className="text-[10px] text-slate-400 uppercase">Unchanged</div>
+                        <div className="text-[10px] text-slate-500 uppercase">Unchanged</div>
                       </div>
                     </div>
                   </div>
                   {breadth.evaluatedCount > 0 && (
-                    <div className="mt-3 h-2 w-full rounded-full overflow-hidden bg-slate-800 flex">
+                    <div className="mt-3 h-2 w-full rounded-full overflow-hidden bg-slate-200 flex">
                       <div
                         className="bg-emerald-500 h-full"
                         style={{ width: `${(breadth.advances / breadth.evaluatedCount) * 100}%` }}
@@ -460,8 +460,8 @@ export default function DashboardPage() {
                 </div>
 
                 {/* Top EOD Gainers */}
-                <div className="p-4 rounded-xl bg-fintech-surface/60 border border-fintech-border/60">
-                  <div className="text-[11px] font-mono uppercase tracking-wider text-emerald-400 mb-2.5 flex items-center gap-1.5">
+                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                  <div className="text-[11px] font-mono uppercase tracking-wider text-emerald-700 mb-2.5 flex items-center gap-1.5 font-semibold">
                     <TrendingUp className="w-3.5 h-3.5" />
                     Top EOD Gainers
                   </div>
@@ -476,15 +476,15 @@ export default function DashboardPage() {
                           key={`${item.symbol}-${item.exchange}`}
                           type="button"
                           onClick={() => navigate(`/stocks/${encodeURIComponent(item.symbol)}?exchange=${item.exchange || 'NSE'}`)}
-                          className="w-full flex items-center justify-between text-xs font-mono px-2.5 py-1.5 rounded-lg bg-fintech-card/60 hover:bg-fintech-card border border-fintech-border/40 transition-colors"
+                          className="w-full flex items-center justify-between text-xs font-mono px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100/80 border border-slate-200 transition-colors"
                         >
                           <div className="flex items-center gap-2">
-                            <span className="font-bold text-white">{item.symbol}</span>
+                            <span className="font-bold text-slate-900">{item.symbol}</span>
                             <span className="text-[10px] text-slate-500">{item.exchange}</span>
                           </div>
                           <div className="text-right tabular-nums">
-                            <span className="text-slate-200 mr-2">₹{Number(item.close).toFixed(2)}</span>
-                            <span className="text-emerald-400 font-semibold">
+                            <span className="text-slate-700 mr-2">₹{Number(item.close).toFixed(2)}</span>
+                            <span className="text-emerald-600 font-semibold">
                               +{Number(item.changePct).toFixed(2)}%
                             </span>
                           </div>
@@ -495,8 +495,8 @@ export default function DashboardPage() {
                 </div>
 
                 {/* Top EOD Losers */}
-                <div className="p-4 rounded-xl bg-fintech-surface/60 border border-fintech-border/60">
-                  <div className="text-[11px] font-mono uppercase tracking-wider text-rose-400 mb-2.5 flex items-center gap-1.5">
+                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                  <div className="text-[11px] font-mono uppercase tracking-wider text-rose-700 mb-2.5 flex items-center gap-1.5 font-semibold">
                     <TrendingDown className="w-3.5 h-3.5" />
                     Top EOD Losers
                   </div>
@@ -511,15 +511,15 @@ export default function DashboardPage() {
                           key={`${item.symbol}-${item.exchange}`}
                           type="button"
                           onClick={() => navigate(`/stocks/${encodeURIComponent(item.symbol)}?exchange=${item.exchange || 'NSE'}`)}
-                          className="w-full flex items-center justify-between text-xs font-mono px-2.5 py-1.5 rounded-lg bg-fintech-card/60 hover:bg-fintech-card border border-fintech-border/40 transition-colors"
+                          className="w-full flex items-center justify-between text-xs font-mono px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100/80 border border-slate-200 transition-colors"
                         >
                           <div className="flex items-center gap-2">
-                            <span className="font-bold text-white">{item.symbol}</span>
+                            <span className="font-bold text-slate-900">{item.symbol}</span>
                             <span className="text-[10px] text-slate-500">{item.exchange}</span>
                           </div>
                           <div className="text-right tabular-nums">
-                            <span className="text-slate-200 mr-2">₹{Number(item.close).toFixed(2)}</span>
-                            <span className="text-rose-400 font-semibold">
+                            <span className="text-slate-700 mr-2">₹{Number(item.close).toFixed(2)}</span>
+                            <span className="text-rose-600 font-semibold">
                               {Number(item.changePct).toFixed(2)}%
                             </span>
                           </div>
@@ -541,11 +541,11 @@ export default function DashboardPage() {
         {/* Left Column: Watchlist Preview (2/3 width on LG) */}
         <div className="lg:col-span-2 space-y-3">
           <div className="flex items-center justify-between px-1">
-            <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-200 font-mono flex items-center gap-2">
-              <BookmarkCheck className="w-4 h-4 text-emerald-400" />
+            <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-800 font-mono flex items-center gap-2">
+              <BookmarkCheck className="w-4 h-4 text-emerald-600" />
               Watchlist Preview
             </h2>
-            <span className="text-xs text-fintech-muted font-mono">
+            <span className="text-xs text-slate-500 font-mono">
               {watchlist.length} Equities Saved
             </span>
           </div>
@@ -565,25 +565,25 @@ export default function DashboardPage() {
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="border-b border-fintech-border bg-fintech-surface/40 text-slate-400 font-mono text-[11px]">
+                    <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 font-mono text-[11px]">
                       <th className="py-2.5 px-4 font-medium">SYMBOL & NAME</th>
                       <th className="py-2.5 px-3 font-medium">EXCHANGE</th>
                       <th className="py-2.5 px-3 font-medium">ISIN CODE</th>
                       <th className="py-2.5 px-4 text-right font-medium">ACTIONS</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-fintech-border/40">
+                  <tbody className="divide-y divide-slate-200">
                     {watchlist.map((item) => (
                       <tr
                         key={item.symbol}
-                        className="hover:bg-fintech-surface/50 transition-colors group"
+                        className="hover:bg-slate-50 transition-colors group"
                       >
                         <td className="py-3 px-4">
                           <div className="flex flex-col">
-                            <span className="font-mono font-bold text-white text-xs group-hover:text-blue-400 transition-colors">
+                            <span className="font-mono font-bold text-slate-900 text-xs group-hover:text-blue-600 transition-colors">
                               {item.symbol}
                             </span>
-                            <span className="text-[11px] text-slate-400 truncate max-w-[200px] sm:max-w-[280px]">
+                            <span className="text-[11px] text-slate-500 truncate max-w-[200px] sm:max-w-[280px]">
                               {item.name}
                             </span>
                           </div>
@@ -593,14 +593,14 @@ export default function DashboardPage() {
                             {item.exchange || 'NSE'}
                           </Badge>
                         </td>
-                        <td className="py-3 px-3 font-mono text-slate-400 text-[11px]">
+                        <td className="py-3 px-3 font-mono text-slate-500 text-[11px]">
                           {item.isin || '—'}
                         </td>
                         <td className="py-3 px-4 text-right">
                           <div className="inline-flex items-center gap-2">
                             <Link
                               to={`/stocks?search=${encodeURIComponent(item.symbol)}`}
-                              className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-blue-400"
+                              className="p-1 rounded hover:bg-slate-100 text-slate-500 hover:text-blue-600"
                               title="Explore equity"
                             >
                               <ExternalLink className="w-3.5 h-3.5" />
@@ -608,7 +608,7 @@ export default function DashboardPage() {
                             <button
                               type="button"
                               onClick={() => handleRemoveFromWatchlist(item.symbol)}
-                              className="p-1 rounded hover:bg-rose-500/10 text-slate-500 hover:text-rose-400 transition-colors"
+                              className="p-1 rounded hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition-colors"
                               title="Remove from watchlist"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -640,27 +640,27 @@ export default function DashboardPage() {
             }
           >
             <div className="space-y-3 text-xs">
-              <div className="flex items-center justify-between text-slate-400 font-mono">
+              <div className="flex items-center justify-between text-slate-500 font-mono">
                 <span>Broker Provider:</span>
-                <span className="text-white font-semibold">Upstox API V3</span>
+                <span className="text-slate-900 font-semibold">Upstox API V3</span>
               </div>
-              <div className="flex items-center justify-between text-slate-400 font-mono">
+              <div className="flex items-center justify-between text-slate-500 font-mono">
                 <span>Data Quality Engine:</span>
-                <span className="text-emerald-400 flex items-center gap-1">
+                <span className="text-emerald-600 font-medium flex items-center gap-1">
                   <CheckCircle2 className="w-3.5 h-3.5" /> DECIMAL(14, 4)
                 </span>
               </div>
-              <div className="flex items-center justify-between text-slate-400 font-mono">
+              <div className="flex items-center justify-between text-slate-500 font-mono">
                 <span>Distributed Cache:</span>
-                <span className="text-slate-200">Redis 7 (Sliding Window)</span>
+                <span className="text-slate-700">Redis 7 (Sliding Window)</span>
               </div>
-              <div className="flex items-center justify-between text-slate-400 font-mono">
+              <div className="flex items-center justify-between text-slate-500 font-mono">
                 <span>BigInt Volume:</span>
-                <span className="text-slate-200">Native Precision</span>
+                <span className="text-slate-700">Native Precision</span>
               </div>
 
               {overview?.lastIngestion?.timestamp && (
-                <div className="pt-2 border-t border-fintech-border/60 text-[11px] font-mono text-slate-500">
+                <div className="pt-2 border-t border-slate-100 text-[11px] font-mono text-slate-500">
                   Last Sync: {new Date(overview.lastIngestion.timestamp).toLocaleString()}
                 </div>
               )}
@@ -674,31 +674,31 @@ export default function DashboardPage() {
             subtitle="Equities inspected during this session"
           >
             {recentlyViewed.length === 0 ? (
-              <p className="text-xs text-fintech-muted py-2 font-mono text-center">
+              <p className="text-xs text-slate-500 py-2 font-mono text-center">
                 No equities recently viewed.
               </p>
             ) : (
-              <div className="divide-y divide-fintech-border/30">
+              <div className="divide-y divide-slate-100">
                 {recentlyViewed.map((stock) => (
                   <Link
                     key={stock.symbol}
                     to={`/stocks?search=${encodeURIComponent(stock.symbol)}`}
-                    className="py-2 flex items-center justify-between hover:bg-fintech-surface/40 px-1 rounded transition-colors group"
+                    className="py-2 flex items-center justify-between hover:bg-slate-50 px-1 rounded transition-colors group"
                   >
                     <div className="min-w-0 pr-2">
                       <div className="flex items-center gap-1.5">
-                        <span className="font-mono font-semibold text-xs text-white group-hover:text-blue-400 transition-colors">
+                        <span className="font-mono font-semibold text-xs text-slate-900 group-hover:text-blue-600 transition-colors">
                           {stock.symbol}
                         </span>
                         <Badge variant="neutral" size="xs">
                           {stock.exchange}
                         </Badge>
                       </div>
-                      <p className="text-[11px] text-slate-400 truncate mt-0.5">
+                      <p className="text-[11px] text-slate-500 truncate mt-0.5">
                         {stock.name}
                       </p>
                     </div>
-                    <ArrowRight className="w-3 h-3 text-slate-500 group-hover:text-slate-300 shrink-0" />
+                    <ArrowRight className="w-3 h-3 text-slate-400 group-hover:text-slate-700 shrink-0" />
                   </Link>
                 ))}
               </div>
@@ -710,25 +710,25 @@ export default function DashboardPage() {
       {/* ----------------------------------------------------------------- */}
       {/* 4.5 AI Market Intelligence Screener Spotlight                     */}
       {/* ----------------------------------------------------------------- */}
-      <Card className="p-5 bg-gradient-to-r from-blue-950/40 via-purple-950/30 to-fintech-card border border-purple-500/30 shadow-lg">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-fintech-border/50">
+      <Card className="p-5 bg-gradient-to-r from-blue-50 via-purple-50/70 to-white border border-purple-200 shadow-sm">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-purple-200/70">
           <div>
             <div className="flex items-center gap-2">
-              <span className="p-1.5 rounded-lg bg-purple-500/20 text-purple-300 border border-purple-500/30">
-                <TrendingUp className="w-4 h-4 text-purple-400" />
+              <span className="p-1.5 rounded-lg bg-purple-100 text-purple-700 border border-purple-200">
+                <TrendingUp className="w-4 h-4 text-purple-600" />
               </span>
-              <h2 className="text-base font-bold text-white tracking-tight">
+              <h2 className="text-base font-bold text-slate-900 tracking-tight">
                 AI Market Intelligence & Screener Spotlight
               </h2>
               <Badge variant="cyan" size="xs">Phase 6D</Badge>
             </div>
-            <p className="text-xs text-fintech-muted mt-1">
+            <p className="text-xs text-slate-600 mt-1">
               Multi-horizon forecasts (T+1, T+3, T+5) fused with financial sentiment and candlestick pattern setups.
             </p>
           </div>
 
           <Link to="/stocks?view=screener">
-            <Button variant="primary" size="sm" icon={ArrowRight} iconPosition="right" className="bg-purple-600 hover:bg-purple-500 text-white shadow-md">
+            <Button variant="primary" size="sm" icon={ArrowRight} iconPosition="right" className="bg-purple-600 hover:bg-purple-700 text-white shadow-sm">
               Launch Full Screener
             </Button>
           </Link>
@@ -737,60 +737,60 @@ export default function DashboardPage() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 mt-4">
           <div
             onClick={() => navigate('/stocks?search=RELIANCE')}
-            className="p-3.5 rounded-xl bg-fintech-surface/80 border border-fintech-border hover:border-purple-500/50 cursor-pointer transition-all group"
+            className="p-3.5 rounded-xl bg-white border border-slate-200 hover:border-purple-300 hover:shadow-sm cursor-pointer transition-all group"
           >
             <div className="flex items-center justify-between">
-              <span className="font-bold text-sm text-white group-hover:text-purple-300 transition-colors">RELIANCE</span>
+              <span className="font-bold text-sm text-slate-900 group-hover:text-purple-700 transition-colors">RELIANCE</span>
               <Badge variant="success" size="xs">BULLISH 72%</Badge>
             </div>
-            <div className="mt-2 text-xs space-y-1 text-fintech-muted">
+            <div className="mt-2 text-xs space-y-1 text-slate-500">
               <div className="flex justify-between">
                 <span>Pattern:</span>
-                <span className="text-indigo-300 font-medium">Bullish Engulfing</span>
+                <span className="text-indigo-700 font-medium">Bullish Engulfing</span>
               </div>
               <div className="flex justify-between">
                 <span>Sentiment:</span>
-                <span className="text-emerald-400 font-medium">+0.42 (Bullish)</span>
+                <span className="text-emerald-600 font-medium">+0.42 (Bullish)</span>
               </div>
             </div>
           </div>
 
           <div
             onClick={() => navigate('/stocks?search=TCS')}
-            className="p-3.5 rounded-xl bg-fintech-surface/80 border border-fintech-border hover:border-purple-500/50 cursor-pointer transition-all group"
+            className="p-3.5 rounded-xl bg-white border border-slate-200 hover:border-purple-300 hover:shadow-sm cursor-pointer transition-all group"
           >
             <div className="flex items-center justify-between">
-              <span className="font-bold text-sm text-white group-hover:text-purple-300 transition-colors">TCS</span>
+              <span className="font-bold text-sm text-slate-900 group-hover:text-purple-700 transition-colors">TCS</span>
               <Badge variant="secondary" size="xs">NEUTRAL 65%</Badge>
             </div>
-            <div className="mt-2 text-xs space-y-1 text-fintech-muted">
+            <div className="mt-2 text-xs space-y-1 text-slate-500">
               <div className="flex justify-between">
                 <span>Pattern:</span>
-                <span className="text-indigo-300 font-medium">Consolidation S/R</span>
+                <span className="text-indigo-700 font-medium">Consolidation S/R</span>
               </div>
               <div className="flex justify-between">
                 <span>Sentiment:</span>
-                <span className="text-slate-300 font-medium">+0.08 (Balanced)</span>
+                <span className="text-slate-700 font-medium">+0.08 (Balanced)</span>
               </div>
             </div>
           </div>
 
           <div
             onClick={() => navigate('/stocks?search=INFY')}
-            className="p-3.5 rounded-xl bg-fintech-surface/80 border border-fintech-border hover:border-purple-500/50 cursor-pointer transition-all group"
+            className="p-3.5 rounded-xl bg-white border border-slate-200 hover:border-purple-300 hover:shadow-sm cursor-pointer transition-all group"
           >
             <div className="flex items-center justify-between">
-              <span className="font-bold text-sm text-white group-hover:text-purple-300 transition-colors">INFY</span>
+              <span className="font-bold text-sm text-slate-900 group-hover:text-purple-700 transition-colors">INFY</span>
               <Badge variant="success" size="xs">BULLISH 68%</Badge>
             </div>
-            <div className="mt-2 text-xs space-y-1 text-fintech-muted">
+            <div className="mt-2 text-xs space-y-1 text-slate-500">
               <div className="flex justify-between">
                 <span>Pattern:</span>
-                <span className="text-indigo-300 font-medium">Breakout Alert</span>
+                <span className="text-indigo-700 font-medium">Breakout Alert</span>
               </div>
               <div className="flex justify-between">
                 <span>Sentiment:</span>
-                <span className="text-emerald-400 font-medium">+0.31 (Bullish)</span>
+                <span className="text-emerald-600 font-medium">+0.31 (Bullish)</span>
               </div>
             </div>
           </div>
@@ -803,11 +803,11 @@ export default function DashboardPage() {
       <div className="space-y-3">
         <div className="flex items-center justify-between px-1">
           <div>
-            <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-200 font-mono flex items-center gap-2">
-              <Database className="w-4 h-4 text-cyan-400" />
+            <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-800 font-mono flex items-center gap-2">
+              <Database className="w-4 h-4 text-cyan-600" />
               Verified Equities Preview
             </h2>
-            <p className="text-xs text-fintech-muted mt-0.5">
+            <p className="text-xs text-slate-500 mt-0.5">
               Sample records from the PostgreSQL 16 database.
             </p>
           </div>
@@ -823,7 +823,7 @@ export default function DashboardPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="border-b border-fintech-border bg-fintech-surface/40 text-slate-400 font-mono text-[11px]">
+                <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 font-mono text-[11px]">
                   <th className="py-2.5 px-4 font-medium">SYMBOL</th>
                   <th className="py-2.5 px-4 font-medium">COMPANY NAME</th>
                   <th className="py-2.5 px-3 font-medium">EXCHANGE</th>
@@ -832,7 +832,7 @@ export default function DashboardPage() {
                   <th className="py-2.5 px-4 text-right font-medium">STATUS</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-fintech-border/40">
+              <tbody className="divide-y divide-slate-200">
                 {loading ? (
                   <>
                     <TableRowSkeleton columns={6} />
@@ -841,7 +841,7 @@ export default function DashboardPage() {
                   </>
                 ) : catalogStocks.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-6 text-center text-slate-400 font-mono">
+                    <td colSpan={6} className="py-6 text-center text-slate-500 font-mono">
                       No stocks found in database.
                     </td>
                   </tr>
@@ -849,13 +849,13 @@ export default function DashboardPage() {
                   catalogStocks.map((stock) => (
                     <tr
                       key={stock.id}
-                      className="hover:bg-fintech-surface/40 transition-colors group cursor-pointer"
+                      className="hover:bg-slate-50 transition-colors group cursor-pointer"
                       onClick={() => navigate(`/stocks?search=${encodeURIComponent(stock.symbol)}`)}
                     >
-                      <td className="py-3 px-4 font-mono font-bold text-white text-xs group-hover:text-blue-400 transition-colors">
+                      <td className="py-3 px-4 font-mono font-bold text-slate-900 text-xs group-hover:text-blue-600 transition-colors">
                         {stock.symbol}
                       </td>
-                      <td className="py-3 px-4 text-slate-300">
+                      <td className="py-3 px-4 text-slate-700">
                         {stock.companyName}
                       </td>
                       <td className="py-3 px-3">
@@ -866,10 +866,10 @@ export default function DashboardPage() {
                           {stock.exchange?.code}
                         </Badge>
                       </td>
-                      <td className="py-3 px-3 font-mono text-slate-400 text-[11px]">
+                      <td className="py-3 px-3 font-mono text-slate-500 text-[11px]">
                         {stock.segment}
                       </td>
-                      <td className="py-3 px-3 font-mono text-slate-400 text-[11px]">
+                      <td className="py-3 px-3 font-mono text-slate-500 text-[11px]">
                         {stock.isin || '—'}
                       </td>
                       <td className="py-3 px-4 text-right">

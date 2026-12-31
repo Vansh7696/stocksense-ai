@@ -69,16 +69,16 @@ export default function MarketScreener({ stocks = [], loading = false }) {
       {/* ------------------------------------------------------------- */}
       {/* Authentic Filter Controls Bar                                 */}
       {/* ------------------------------------------------------------- */}
-      <Card className="p-4 sm:p-5 bg-fintech-card/90 border border-fintech-border/80 space-y-4">
+      <Card className="p-4 sm:p-5 bg-white border border-slate-200 space-y-4">
         <div className="flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
           <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-fintech-muted" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
             <input
               type="text"
               placeholder="Filter screener by symbol or company name..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-9 pr-4 py-2 bg-fintech-darker border border-fintech-border rounded-lg text-sm text-white placeholder-fintech-muted focus:outline-none focus:border-brand-primary"
+              className="w-full pl-9 pr-4 py-2 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-500"
             />
           </div>
 
@@ -87,7 +87,7 @@ export default function MarketScreener({ stocks = [], loading = false }) {
               aria-label="Exchange Filter"
               value={exchange}
               onChange={(e) => setExchange(e.target.value)}
-              className="bg-fintech-darker border border-fintech-border text-xs sm:text-sm rounded-lg px-3 py-2 text-white focus:outline-none focus:border-brand-primary"
+              className="bg-white border border-slate-300 text-xs sm:text-sm rounded-lg px-3 py-2 text-slate-800 focus:outline-none focus:border-blue-500"
             >
               <option value="ALL">All Exchanges</option>
               <option value="NSE">NSE Only</option>
@@ -98,7 +98,7 @@ export default function MarketScreener({ stocks = [], loading = false }) {
               aria-label="Daily Price Move Filter"
               value={moveFilter}
               onChange={(e) => setMoveFilter(e.target.value)}
-              className="bg-fintech-darker border border-fintech-border text-xs sm:text-sm rounded-lg px-3 py-2 text-white focus:outline-none focus:border-brand-primary"
+              className="bg-white border border-slate-300 text-xs sm:text-sm rounded-lg px-3 py-2 text-slate-800 focus:outline-none focus:border-blue-500"
             >
               <option value="ALL">All Price Moves</option>
               <option value="GAINERS">Advancing (1D &gt; 0%)</option>
@@ -112,7 +112,7 @@ export default function MarketScreener({ stocks = [], loading = false }) {
               aria-label="Candle Availability Filter"
               value={dataStatus}
               onChange={(e) => setDataStatus(e.target.value)}
-              className="bg-fintech-darker border border-fintech-border text-xs sm:text-sm rounded-lg px-3 py-2 text-white focus:outline-none focus:border-brand-primary"
+              className="bg-white border border-slate-300 text-xs sm:text-sm rounded-lg px-3 py-2 text-slate-800 focus:outline-none focus:border-blue-500"
             >
               <option value="ALL">All Coverage</option>
               <option value="WITH_EOD">Verified EOD Close Only</option>
@@ -123,7 +123,7 @@ export default function MarketScreener({ stocks = [], loading = false }) {
               aria-label="Sort Screener Results"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value)}
-              className="bg-fintech-darker border border-fintech-border text-xs sm:text-sm rounded-lg px-3 py-2 text-white focus:outline-none focus:border-brand-primary"
+              className="bg-white border border-slate-300 text-xs sm:text-sm rounded-lg px-3 py-2 text-slate-800 focus:outline-none focus:border-blue-500"
             >
               <option value="changePct_desc">Sort: Top 1D Gainers</option>
               <option value="changePct_asc">Sort: Top 1D Losers</option>
@@ -137,7 +137,7 @@ export default function MarketScreener({ stocks = [], loading = false }) {
                 variant="ghost"
                 size="sm"
                 onClick={resetFilters}
-                className="text-xs text-fintech-muted hover:text-white"
+                className="text-xs text-slate-500 hover:text-slate-900"
               >
                 Reset
               </Button>
@@ -145,9 +145,9 @@ export default function MarketScreener({ stocks = [], loading = false }) {
           </div>
         </div>
 
-        <div className="flex items-center justify-between text-[11px] font-mono text-slate-400 pt-2 border-t border-fintech-border/50">
+        <div className="flex items-center justify-between text-[11px] font-mono text-slate-500 pt-2 border-t border-slate-200">
           <span className="flex items-center gap-1.5">
-            <Database className="w-3.5 h-3.5 text-blue-400" />
+            <Database className="w-3.5 h-3.5 text-blue-600" />
             Screening {screenedStocks.length} of {stocks.length} catalog instruments on persisted 1D OHLCV bars
           </span>
           <span>Click any card for 10 Technical Indicators &amp; Multi-Horizon ML Forecast</span>
@@ -160,7 +160,7 @@ export default function MarketScreener({ stocks = [], loading = false }) {
       {loading ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {[1, 2, 3, 4, 5, 6].map((i) => (
-            <Card key={i} className="p-4 bg-fintech-card/60 animate-pulse h-48 border border-fintech-border/40" />
+            <Card key={i} className="p-4 bg-white animate-pulse h-48 border border-slate-200" />
           ))}
         </div>
       ) : screenedStocks.length === 0 ? (
@@ -186,20 +186,20 @@ export default function MarketScreener({ stocks = [], loading = false }) {
                 onClick={() =>
                   navigate(`/stocks/${encodeURIComponent(stock.symbol)}?exchange=${exCode}`)
                 }
-                className="p-4 sm:p-5 bg-fintech-card/90 border border-fintech-border/80 hover:border-brand-primary/50 transition-all cursor-pointer group flex flex-col justify-between"
+                className="p-4 sm:p-5 bg-white border border-slate-200 hover:border-blue-300 hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between"
               >
                 <div>
                   <div className="flex items-start justify-between gap-2 mb-2">
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="font-bold text-base font-mono text-white group-hover:text-brand-primary transition-colors">
+                        <span className="font-bold text-base font-mono text-slate-900 group-hover:text-blue-600 transition-colors">
                           {stock.symbol}
                         </span>
                         <Badge variant={exCode === 'NSE' ? 'info' : 'purple'} size="xs">
                           {exCode}
                         </Badge>
                       </div>
-                      <p className="text-xs text-fintech-muted line-clamp-1 mt-0.5">
+                      <p className="text-xs text-slate-500 line-clamp-1 mt-0.5">
                         {stock.companyName || 'Equities Segment'}
                       </p>
                     </div>
@@ -221,25 +221,25 @@ export default function MarketScreener({ stocks = [], loading = false }) {
                   </div>
 
                   {/* Verified EOD Telemetry */}
-                  <div className="mt-4 pt-3 border-t border-fintech-border/50 space-y-2 text-xs font-mono">
+                  <div className="mt-4 pt-3 border-t border-slate-200 space-y-2 text-xs font-mono">
                     {lc && formattedClose ? (
                       <>
                         <div className="flex items-center justify-between">
-                          <span className="text-fintech-muted">Last EOD Close:</span>
-                          <span className="font-semibold text-white tabular-nums">
+                          <span className="text-slate-500">Last EOD Close:</span>
+                          <span className="font-semibold text-slate-900 tabular-nums">
                             {formattedClose}
                           </span>
                         </div>
 
                         <div className="flex items-center justify-between">
-                          <span className="text-fintech-muted">1D Change:</span>
+                          <span className="text-slate-500">1D Change:</span>
                           <span
                             className={`font-semibold tabular-nums ${
                               isAdv
-                                ? 'text-emerald-400'
+                                ? 'text-emerald-600'
                                 : isDec
-                                ? 'text-rose-400'
-                                : 'text-slate-300'
+                                ? 'text-rose-600'
+                                : 'text-slate-700'
                             }`}
                           >
                             {Number(lc.change) > 0 ? '+' : ''}
@@ -249,8 +249,8 @@ export default function MarketScreener({ stocks = [], loading = false }) {
                         </div>
 
                         <div className="flex items-center justify-between">
-                          <span className="text-fintech-muted">Volume:</span>
-                          <span className="text-slate-200 tabular-nums">
+                          <span className="text-slate-500">Volume:</span>
+                          <span className="text-slate-700 tabular-nums">
                             {lc.volume !== null && lc.volume !== undefined
                               ? Number(lc.volume).toLocaleString('en-IN')
                               : '—'}
@@ -258,15 +258,15 @@ export default function MarketScreener({ stocks = [], loading = false }) {
                         </div>
 
                         <div className="flex items-center justify-between text-[11px]">
-                          <span className="text-fintech-muted">Bar Date:</span>
-                          <span className="text-slate-400">
+                          <span className="text-slate-500">Bar Date:</span>
+                          <span className="text-slate-500">
                             {lc.timestamp ? String(lc.timestamp).split('T')[0] : '—'}
                             {lc.candleCompleteness ? ` • ${lc.candleCompleteness}` : ''}
                           </span>
                         </div>
                       </>
                     ) : (
-                      <div className="flex items-center gap-2 py-2 text-amber-400/90 text-[11px]">
+                      <div className="flex items-center gap-2 py-2 text-amber-700 text-[11px]">
                         <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                         <span>No persisted 1D OHLCV candles yet for this symbol.</span>
                       </div>
@@ -274,9 +274,9 @@ export default function MarketScreener({ stocks = [], loading = false }) {
                   </div>
                 </div>
 
-                <div className="mt-4 pt-3 border-t border-fintech-border/40 flex items-center justify-between text-xs text-fintech-muted group-hover:text-white transition-colors">
+                <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500 group-hover:text-blue-600 transition-colors">
                   <span>Inspect Indicators &amp; ML Forecast</span>
-                  <ChevronRight className="w-4 h-4 transform group-hover:translate-x-1 transition-transform text-brand-primary" />
+                  <ChevronRight className="w-4 h-4 transform group-hover:translate-x-1 transition-transform text-blue-600" />
                 </div>
               </Card>
             );

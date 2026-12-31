@@ -3,7 +3,7 @@ import React from 'react';
 export function Skeleton({ className = '', ...props }) {
   return (
     <div
-      className={`animate-pulse rounded bg-slate-800/60 border border-slate-700/20 ${className}`}
+      className={`animate-pulse rounded bg-slate-200/80 border border-slate-200 ${className}`}
       {...props}
     />
   );

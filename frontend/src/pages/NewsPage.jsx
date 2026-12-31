@@ -124,14 +124,14 @@ export default function NewsPage() {
     <div className="space-y-6 max-w-6xl mx-auto">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-xl bg-purple-500/10 border border-purple-500/30 text-purple-400">
+          <div className="p-2.5 rounded-xl bg-purple-50 border border-purple-200 text-purple-600">
             <Newspaper className="w-6 h-6" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold text-white tracking-tight">
+            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
               Financial News & Sentiment Feed
             </h1>
-            <p className="text-sm text-fintech-muted">
+            <p className="text-sm text-slate-500">
               Deduplicated Indian equity headlines enriched with verified NLP sentiment polarity scores.
             </p>
           </div>
@@ -144,7 +144,7 @@ export default function NewsPage() {
                 ? `/assistant?symbol=${encodeURIComponent(symbol.trim().toUpperCase())}&prompt=${encodeURIComponent(`Summarize recent verified news and contextual sentiment for ${symbol.trim().toUpperCase()}.`)}&autoSend=1`
                 : '/assistant'
             }
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600/15 hover:bg-blue-600/25 border border-blue-500/35 text-xs font-mono text-blue-300 transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-xs font-mono text-blue-700 transition-colors"
           >
             <BotMessageSquare className="w-3.5 h-3.5" />
             <span>Ask AI</span>
@@ -163,32 +163,32 @@ export default function NewsPage() {
       </div>
 
       {syncNote && (
-        <div className="p-3.5 rounded-xl bg-blue-500/10 border border-blue-500/30 text-blue-300 text-xs font-mono">
+        <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-700 text-xs font-mono">
           {syncNote}
         </div>
       )}
 
       {/* Filter Controls */}
-      <Card className="p-4 bg-fintech-card border border-fintech-border flex flex-wrap items-center justify-between gap-4">
+      <Card className="p-4 bg-white border border-slate-200 flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
-          <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-900 border border-fintech-border w-full sm:w-56">
+          <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-white border border-slate-300 w-full sm:w-56">
             <Search className="w-4 h-4 text-slate-400" />
             <input
               type="text"
               value={symbol}
               onChange={(e) => setSymbol(e.target.value)}
               placeholder="Ticker (e.g. RELIANCE)..."
-              className="w-full bg-transparent text-sm text-white font-mono placeholder-slate-500 focus:outline-none"
+              className="w-full bg-transparent text-sm text-slate-900 font-mono placeholder-slate-400 focus:outline-none"
             />
           </div>
-          <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-900 border border-fintech-border w-full sm:w-64">
-            <Search className="w-4 h-4 text-cyan-400" />
+          <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-white border border-slate-300 w-full sm:w-64">
+            <Search className="w-4 h-4 text-cyan-600" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Grounded evidence search..."
-              className="w-full bg-transparent text-sm text-white font-mono placeholder-slate-500 focus:outline-none"
+              className="w-full bg-transparent text-sm text-slate-900 font-mono placeholder-slate-400 focus:outline-none"
             />
           </div>
         </div>
@@ -201,8 +201,8 @@ export default function NewsPage() {
               onClick={() => setSentimentFilter(label)}
               className={`px-3 py-1 rounded-lg text-xs font-mono border transition-colors ${
                 sentimentFilter === label
-                  ? 'bg-purple-600/20 border-purple-500/50 text-purple-300 font-semibold'
-                  : 'bg-slate-900/60 border-fintech-border text-slate-400 hover:text-white'
+                  ? 'bg-purple-50 border-purple-200 text-purple-700 font-semibold'
+                  : 'bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-900'
               }`}
             >
               {label}
@@ -212,7 +212,7 @@ export default function NewsPage() {
       </Card>
 
       {error && (
-        <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-sm flex items-center gap-2">
+        <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm flex items-center gap-2">
           <AlertTriangle className="w-4 h-4 shrink-0" />
           <span>{error}</span>
         </div>
@@ -221,16 +221,16 @@ export default function NewsPage() {
       {loading ? (
         <div className="space-y-3">
           {[1, 2, 3].map((i) => (
-            <Card key={i} className="p-5 h-24 bg-fintech-card border border-fintech-border animate-pulse" />
+            <Card key={i} className="p-5 h-24 bg-white border border-slate-200 animate-pulse" />
           ))}
         </div>
       ) : articles.length === 0 ? (
-        <Card className="p-8 bg-fintech-card border border-fintech-border text-center space-y-2">
+        <Card className="p-8 bg-white border border-slate-200 text-center space-y-2">
           <Badge variant="neutral" size="sm" mono>
             {newsState.status || 'UNAVAILABLE'}
           </Badge>
-          <h2 className="text-base font-semibold text-white">No Verified Financial News Articles</h2>
-          <p className="text-sm text-fintech-muted max-w-md mx-auto">
+          <h2 className="text-base font-semibold text-slate-900">No Verified Financial News Articles</h2>
+          <p className="text-sm text-slate-500 max-w-md mx-auto">
             {newsState.message ||
               'No verified external news articles have been ingested yet. StockSense AI never generates synthetic headlines.'}
           </p>
@@ -238,20 +238,20 @@ export default function NewsPage() {
       ) : (
         <div className="space-y-3">
           {articles.map((article) => (
-            <Card key={article.id} className="p-5 bg-fintech-card border border-fintech-border space-y-2">
+            <Card key={article.id} className="p-5 bg-white border border-slate-200 space-y-2">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="space-y-1 flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     {article.symbol && (
                       <Link
                         to={`/stocks/${article.symbol}`}
-                        className="px-2 py-0.5 rounded bg-blue-500/15 border border-blue-500/30 text-xs font-mono font-bold text-blue-300 inline-flex items-center gap-0.5 hover:bg-blue-500/25"
+                        className="px-2 py-0.5 rounded bg-blue-50 border border-blue-200 text-xs font-mono font-bold text-blue-700 inline-flex items-center gap-0.5 hover:bg-blue-100"
                       >
                         {article.symbol}
                         <ArrowUpRight className="w-3 h-3" />
                       </Link>
                     )}
-                    <span className="text-xs font-mono text-slate-400">
+                    <span className="text-xs font-mono text-slate-500">
                       {article.source} •{' '}
                       {article.publishedAt ? new Date(article.publishedAt).toLocaleString('en-IN') : 'Timestamp unavailable'}
                     </span>
@@ -271,7 +271,7 @@ export default function NewsPage() {
                       </Badge>
                     )}
                   </div>
-                  <h2 className="text-base font-semibold text-white leading-snug">{article.title}</h2>
+                  <h2 className="text-base font-semibold text-slate-900 leading-snug">{article.title}</h2>
                 </div>
 
                 {article.sentimentLabel && (
@@ -285,7 +285,7 @@ export default function NewsPage() {
               </div>
 
               {article.summary && (
-                <p className="text-xs text-slate-300 leading-relaxed">{article.summary}</p>
+                <p className="text-xs text-slate-600 leading-relaxed">{article.summary}</p>
               )}
 
               <div className="pt-1 flex flex-wrap items-center justify-between gap-2">
@@ -294,7 +294,7 @@ export default function NewsPage() {
                     href={getSafeHttpUrl(article.url)}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-xs font-mono text-cyan-400 hover:underline"
+                    className="inline-flex items-center gap-1 text-xs font-mono text-cyan-700 hover:underline"
                   >
                     Read source disclosure <ExternalLink className="w-3 h-3" />
                   </a>
@@ -304,7 +304,7 @@ export default function NewsPage() {
                 {article.symbol && (
                   <Link
                     to={`/assistant?symbol=${encodeURIComponent(article.symbol)}&prompt=${encodeURIComponent(`Analyze this headline and contextual sentiment for ${article.symbol}: ${article.title}`)}&autoSend=1`}
-                    className="inline-flex items-center gap-1 text-xs font-mono text-blue-400 hover:text-blue-300"
+                    className="inline-flex items-center gap-1 text-xs font-mono text-blue-600 hover:text-blue-700"
                   >
                     <BotMessageSquare className="w-3 h-3" />
                     <span>Discuss with AI</span>

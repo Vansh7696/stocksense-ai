@@ -13,6 +13,9 @@ import {
   INDIAN_EXCHANGE_HOLIDAYS,
 } from '../src/utils/marketHours.js';
 import {
+  SUPPORTED_CHART_INTERVALS,
+  normalizeChartInterval,
+  isIntradayChartInterval,
   buildStockPriceQueryParams,
   processCandleSeriesData,
   formatCandleTimeIst,
@@ -602,6 +605,63 @@ describe('Frontend Phase 1, Step D: Stock Detail & Candlestick Processing Tests'
       const intradayTick = formatChartTickMarkIst(intradaySec, 3, 'en-IN', '15m');
       assert.match(intradayLabel, /02 Dec 2026.*14:45 IST/);
       assert.strictEqual(intradayTick, '14:45');
+    });
+  });
+
+  describe('9. Multi-Timeframe URL Normalization & Intraday vs Non-Intraday Rendering', () => {
+    test('normalizes URL query intervals while preserving strict 1m vs 1M distinction', () => {
+      assert.deepStrictEqual([...SUPPORTED_CHART_INTERVALS], ['1D', '1W', '1M', '1h', '30m', '15m', '5m', '1m']);
+
+      // Critical 1m vs 1M check
+      assert.strictEqual(normalizeChartInterval('1m'), '1m');
+      assert.strictEqual(normalizeChartInterval('1M'), '1M');
+
+      // Aliases (URL ?interval=1H matches UI tab '1H' -> '1h')
+      assert.strictEqual(normalizeChartInterval('1H'), '1h');
+      assert.strictEqual(normalizeChartInterval('1h'), '1h');
+      assert.strictEqual(normalizeChartInterval('60m'), '1h');
+      assert.strictEqual(normalizeChartInterval('1w'), '1W');
+      assert.strictEqual(normalizeChartInterval('1d'), '1D');
+      assert.strictEqual(normalizeChartInterval('1mo'), '1M');
+
+      // Fallback on invalid / empty params
+      assert.strictEqual(normalizeChartInterval(''), '1D');
+      assert.strictEqual(normalizeChartInterval(null), '1D');
+      assert.strictEqual(normalizeChartInterval('bogus_tf'), '1D');
+
+      // Query param builder canonicalizes 1H -> 1h automatically
+      assert.deepStrictEqual(buildStockPriceQueryParams('1H', { exchange: 'NSE' }), {
+        interval: '1h',
+        limit: 1000,
+        latest: 'true',
+        exchange: 'NSE',
+      });
+    });
+
+    test('distinguishes intraday vs daily/weekly/monthly formatting across all 8 intervals', () => {
+      for (const tf of ['1h', '1H', '30m', '15m', '5m', '1m']) {
+        assert.strictEqual(isIntradayChartInterval(tf), true, `${tf} should be treated as intraday`);
+      }
+      for (const tf of ['1D', '1W', '1M']) {
+        assert.strictEqual(isIntradayChartInterval(tf), false, `${tf} should be treated as non-intraday`);
+      }
+
+      // All 8 intervals produce valid chronological series and IST labels
+      const ts = '2026-12-01T04:00:00.000Z'; // 09:30 IST
+      const sec = Math.floor(Date.parse(ts) / 1000);
+      for (const tf of SUPPORTED_CHART_INTERVALS) {
+        const { sanitizedCandles } = processCandleSeriesData([
+          { timestamp: ts, open: '3900', high: '3915', low: '3895', close: '3910', volume: '5000' },
+        ]);
+        assert.strictEqual(sanitizedCandles.length, 1);
+        const formatted = formatCandleTimeIst(sec, tf);
+        assert.match(formatted, /01 Dec 2026/);
+        if (isIntradayChartInterval(tf)) {
+          assert.match(formatted, /09:30 IST/);
+        } else {
+          assert.ok(!formatted.includes('IST'), `Non-intraday ${tf} should render date only`);
+        }
+      }
     });
   });
 });

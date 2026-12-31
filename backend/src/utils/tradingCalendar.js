@@ -1,3 +1,5 @@
+import { INTRADAY_INTERVAL_MINUTES } from './intervals.js';
+
 /**
  * StockSense AI — Indian Equity Trading Calendar & Market Holidays
  *
@@ -291,6 +293,114 @@ export function analyzeCandleGaps(expectedTradingDays, candleTimestamps) {
   };
 }
 
+/**
+ * Returns ISO-8601 week key (`YYYY-Www`, Monday start) for a YYYY-MM-DD calendar date.
+ */
+export function getIsoWeekKey(dateStr) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const utc = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+  const dayNum = utc.getUTCDay() || 7;
+  utc.setUTCDate(utc.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(utc.getUTCFullYear(), 0, 1, 12, 0, 0));
+  const weekNo = Math.ceil(((utc - yearStart) / 86400000 + 1) / 7);
+  return `${utc.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+}
+
+/**
+ * Interval-aware coverage & gap analysis supporting daily (`1D`), weekly (`1W`),
+ * monthly (`1M`), and intraday (`1m`, `5m`, `15m`, `30m`, `1h`) candles.
+ * Preserves the output shape expected by HistoricalIngestionService.
+ *
+ * @param {{ interval?: string, fromDate: string, toDate: string, candleTimestamps?: Array<Date|string> }} params
+ */
+export function analyzeIntervalCandleCoverage({
+  interval = '1D',
+  fromDate,
+  toDate,
+  candleTimestamps = [],
+}) {
+  const expectedTradingDays = getExpectedTradingDays(fromDate, toDate);
+
+  if (interval === '1D' || !['1W', '1M', '1m', '5m', '15m', '30m', '1h'].includes(interval)) {
+    return {
+      periodUnit: 'DAY',
+      ...analyzeCandleGaps(expectedTradingDays, candleTimestamps),
+    };
+  }
+
+  if (interval === '1m' || interval === '5m' || interval === '15m' || interval === '30m' || interval === '1h') {
+    return {
+      periodUnit: 'SESSION',
+      ...analyzeCandleGaps(expectedTradingDays, candleTimestamps),
+    };
+  }
+
+  const toPeriodKey = interval === '1W'
+    ? (dayStr) => getIsoWeekKey(dayStr)
+    : (dayStr) => dayStr.slice(0, 7);
+
+  const expectedPeriods = [];
+  const seenExpected = new Set();
+  for (const dayStr of expectedTradingDays) {
+    const key = toPeriodKey(dayStr);
+    if (!seenExpected.has(key)) {
+      seenExpected.add(key);
+      expectedPeriods.push(key);
+    }
+  }
+
+  const actualPeriodSet = new Set();
+  for (const ts of candleTimestamps) {
+    if (!ts) continue;
+    actualPeriodSet.add(toPeriodKey(toKolkataDateString(ts)));
+  }
+
+  const missingPeriods = [];
+  const unexpectedGaps = [];
+  let currentGap = [];
+
+  for (const periodKey of expectedPeriods) {
+    if (!actualPeriodSet.has(periodKey)) {
+      missingPeriods.push(periodKey);
+      currentGap.push(periodKey);
+    } else {
+      if (currentGap.length >= 2) {
+        unexpectedGaps.push({
+          from: currentGap[0],
+          to: currentGap[currentGap.length - 1],
+          daysCount: currentGap.length,
+        });
+      }
+      currentGap = [];
+    }
+  }
+
+  if (currentGap.length >= 2) {
+    unexpectedGaps.push({
+      from: currentGap[0],
+      to: currentGap[currentGap.length - 1],
+      daysCount: currentGap.length,
+    });
+  }
+
+  const expectedCount = expectedPeriods.length;
+  const uniqueActualCount = expectedPeriods.filter((p) => actualPeriodSet.has(p)).length;
+  const coveragePercentage = expectedCount > 0
+    ? Number(((uniqueActualCount / expectedCount) * 100).toFixed(2))
+    : 100.0;
+
+  return {
+    periodUnit: interval === '1W' ? 'WEEK' : 'MONTH',
+    expectedTradingDaysCount: expectedCount,
+    actualCandlesCount: candleTimestamps.length,
+    uniqueTradingDaysCount: uniqueActualCount,
+    missingTradingDaysCount: missingPeriods.length,
+    missingTradingDays: missingPeriods,
+    unexpectedGaps,
+    coveragePercentage,
+  };
+}
+
 const INTERVAL_DURATION_MS = {
   '1m': 60 * 1000,
   '5m': 5 * 60 * 1000,
@@ -413,4 +523,50 @@ export function getLatestExpectedCompletedTradingDay(
   }
 
   return candidateIst;
+}
+
+const NSE_SESSION_CLOSE_MINUTES_IST = 15 * 60 + 30; // 15:30 IST (930 minutes)
+
+/**
+ * Evaluates whether persisted intraday bars through `latestTimestamp` completely cover
+ * `targetDateStr` (defaulting to `now` in Asia/Kolkata), preventing same-day intraday
+ * incremental syncs from prematurely skipping afternoon candles after a morning run.
+ *
+ * @param {{ latestTimestamp: Date|string|null, interval: string, targetDateStr?: string, now?: Date }} params
+ * @returns {boolean}
+ */
+export function isIntradaySessionComplete({
+  latestTimestamp,
+  interval,
+  targetDateStr = null,
+  now = new Date(),
+}) {
+  if (!latestTimestamp) return false;
+  const intervalMinutes = INTRADAY_INTERVAL_MINUTES[interval];
+  if (!intervalMinutes) return false;
+
+  const latestDateStr = toKolkataDateString(latestTimestamp);
+  const todayIst = toKolkataDateString(now);
+  const effectiveTarget = targetDateStr || todayIst;
+
+  if (latestDateStr < effectiveTarget) return false;
+  if (latestDateStr > effectiveTarget) return true;
+
+  if (!isTradingDay(effectiveTarget)) {
+    return true;
+  }
+
+  const latestBarEndMinutes = getKolkataTimeParts(latestTimestamp).minutesOfDay + intervalMinutes;
+  if (latestBarEndMinutes >= NSE_SESSION_CLOSE_MINUTES_IST) {
+    return true;
+  }
+
+  // Historical session stopped before 15:30 IST -> incomplete
+  if (effectiveTarget < todayIst) {
+    return false;
+  }
+
+  // Current trading day: wait until the next intraday bar completes before re-fetching
+  const nowMinutes = getKolkataTimeParts(now).minutesOfDay;
+  return nowMinutes < latestBarEndMinutes + intervalMinutes;
 }

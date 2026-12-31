@@ -181,22 +181,22 @@ export default function StockPredictionDashboard({ stock, selectedExchange }) {
   // =========================================================================
   if (!authLoading && !isAuthenticated) {
     return (
-      <Card className="p-8 border-fintech-accent/40 bg-gradient-to-br from-fintech-surface via-fintech-card to-fintech-surface shadow-xl">
+      <Card className="p-8 border-blue-200 bg-gradient-to-br from-blue-50/70 via-white to-slate-50 shadow-sm">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
           <div className="flex items-start gap-4">
-            <div className="p-3.5 rounded-2xl bg-blue-500/10 border border-blue-500/30 text-blue-400 shrink-0">
+            <div className="p-3.5 rounded-2xl bg-blue-50 border border-blue-200 text-blue-600 shrink-0">
               <Lock className="w-6 h-6" />
             </div>
             <div className="space-y-1.5">
               <div className="flex items-center gap-2">
-                <h3 className="text-base font-bold text-white font-mono">
+                <h3 className="text-base font-bold text-slate-900 font-mono">
                   Quantitative AI Predictions
                 </h3>
                 <Badge variant="info" size="xs" mono>
                   Authentication Required
                 </Badge>
               </div>
-              <p className="text-xs text-slate-300 max-w-xl leading-relaxed">
+              <p className="text-xs text-slate-600 max-w-xl leading-relaxed">
                 Unlock multi-horizon quantitative forecasts powered by production-promoted XGBoost and Random Forest classifiers. Access probability distributions across 1-day, 3-day, and 5-day trading horizons.
               </p>
             </div>
@@ -220,8 +220,8 @@ export default function StockPredictionDashboard({ stock, selectedExchange }) {
   if (loading && !predictionsData) {
     return (
       <div className="space-y-4">
-        <div className="flex items-center gap-2 px-1 text-sm font-mono text-white font-bold uppercase tracking-wider">
-          <Brain className="w-4 h-4 text-blue-400" />
+        <div className="flex items-center gap-2 px-1 text-sm font-mono text-slate-900 font-bold uppercase tracking-wider">
+          <Brain className="w-4 h-4 text-blue-600" />
           <span>Machine Learning Predictions (h=1, 3, 5)</span>
         </div>
         <PredictionSkeleton />
@@ -236,26 +236,26 @@ export default function StockPredictionDashboard({ stock, selectedExchange }) {
     // Sub-case 3A: Insufficient historical candles (< 200 sessions)
     if (error.code === 'INSUFFICIENT_HISTORICAL_DATA') {
       return (
-        <Card className="p-6 border-amber-500/30 bg-amber-950/10 backdrop-blur-sm">
+        <Card className="p-6 border-amber-200 bg-amber-50/70">
           <div className="flex items-start gap-4">
-            <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 shrink-0">
+            <div className="p-3 rounded-xl bg-amber-100 border border-amber-200 text-amber-700 shrink-0">
               <AlertTriangle className="w-6 h-6" />
             </div>
             <div className="space-y-2 flex-1">
               <div className="flex items-center gap-2">
-                <h3 className="text-sm font-bold font-mono text-white uppercase tracking-wider">
+                <h3 className="text-sm font-bold font-mono text-slate-900 uppercase tracking-wider">
                   Insufficient Historical Data for ML Inference
                 </h3>
                 <Badge variant="warning" size="xs" mono>
                   Warm-up Requirement
                 </Badge>
               </div>
-              <p className="text-xs text-slate-300 leading-relaxed font-sans">
+              <p className="text-xs text-slate-700 leading-relaxed font-sans">
                 {error.message ||
                   'At least 200 daily trading sessions are required to warm up technical indicators (such as EMA-200, MACD, ATR, and Bollinger Bands) before computing the 23-feature model matrix.'}
               </p>
-              <div className="pt-2 text-[11px] font-mono text-slate-400">
-                Current Stock: <strong className="text-white">{stock?.symbol}</strong> ({exchangeCode})
+              <div className="pt-2 text-[11px] font-mono text-slate-600">
+                Current Stock: <strong className="text-slate-900">{stock?.symbol}</strong> ({exchangeCode})
               </div>
             </div>
           </div>
@@ -266,16 +266,16 @@ export default function StockPredictionDashboard({ stock, selectedExchange }) {
     // Sub-case 3B: Rate limit exceeded (HTTP 429)
     if (error.status === 429 || error.code === 'TOO_MANY_PREDICTION_REQUESTS') {
       return (
-        <Card className="p-6 border-amber-500/40 bg-amber-950/15">
+        <Card className="p-6 border-amber-200 bg-amber-50/70">
           <div className="flex items-start gap-4">
-            <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 shrink-0">
+            <div className="p-3 rounded-xl bg-amber-100 border border-amber-200 text-amber-700 shrink-0">
               <Clock className="w-6 h-6" />
             </div>
             <div className="space-y-2 flex-1">
-              <h3 className="text-sm font-bold font-mono text-white">
+              <h3 className="text-sm font-bold font-mono text-slate-900">
                 Prediction Rate Limit Exceeded
               </h3>
-              <p className="text-xs text-slate-300 leading-relaxed">
+              <p className="text-xs text-slate-700 leading-relaxed">
                 You have reached the maximum quota of 30 prediction requests per minute. This rate limit ensures distributed system stability and fair resource allocation.
               </p>
               <div className="pt-2">
@@ -298,21 +298,21 @@ export default function StockPredictionDashboard({ stock, selectedExchange }) {
     // Sub-case 3C: ML Microservice Unavailable (HTTP 503) or Timeout (HTTP 504)
     if (error.status === 503 || error.status === 504 || error.code?.includes('ML_SERVICE')) {
       return (
-        <Card className="p-6 border-rose-500/30 bg-rose-950/10">
+        <Card className="p-6 border-rose-200 bg-rose-50/70">
           <div className="flex items-start gap-4">
-            <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 shrink-0">
+            <div className="p-3 rounded-xl bg-rose-100 border border-rose-200 text-rose-600 shrink-0">
               <Cpu className="w-6 h-6" />
             </div>
             <div className="space-y-2 flex-1">
               <div className="flex items-center gap-2">
-                <h3 className="text-sm font-bold font-mono text-white">
+                <h3 className="text-sm font-bold font-mono text-slate-900">
                   Quantitative ML Service Temporarily Offline
                 </h3>
                 <Badge variant="danger" size="xs" mono>
                   {error.code || 'SERVICE_UNAVAILABLE'}
                 </Badge>
               </div>
-              <p className="text-xs text-slate-300 leading-relaxed">
+              <p className="text-xs text-slate-700 leading-relaxed">
                 {error.message ||
                   'The Python FastAPI machine learning inference microservice is currently unreachable at http://localhost:8000.'}
               </p>
@@ -335,7 +335,7 @@ export default function StockPredictionDashboard({ stock, selectedExchange }) {
 
     // Sub-case 3D: Generic Error
     return (
-      <Card className="p-6 border-rose-500/30 bg-rose-950/10">
+      <Card className="p-6 border-rose-200 bg-rose-50/50">
         <ErrorState
           title="Failed to Load Model Predictions"
           message={error.message || 'An unexpected error occurred while communicating with the prediction engine.'}
@@ -370,15 +370,15 @@ export default function StockPredictionDashboard({ stock, selectedExchange }) {
   return (
     <div className="space-y-5">
       {/* Overview & Controls Header Card */}
-      <Card className="p-5 bg-gradient-to-br from-fintech-surface via-fintech-card to-fintech-surface border-fintech-border shadow-xl">
+      <Card className="p-5 bg-white border-slate-200 shadow-sm">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           {/* Left: Title & Stock Indicators */}
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
-              <div className="p-1.5 rounded-lg bg-blue-500/10 border border-blue-500/30 text-blue-400">
+              <div className="p-1.5 rounded-lg bg-blue-50 border border-blue-200 text-blue-600">
                 <Brain className="w-4 h-4" />
               </div>
-              <h2 className="text-base sm:text-lg font-bold font-mono text-white tracking-tight">
+              <h2 className="text-base sm:text-lg font-bold font-mono text-slate-900 tracking-tight">
                 Quantitative Directional Forecast
               </h2>
 
@@ -401,7 +401,7 @@ export default function StockPredictionDashboard({ stock, selectedExchange }) {
               {symbol && (
                 <Link
                   to={`/assistant?symbol=${encodeURIComponent(symbol)}&exchange=${encodeURIComponent(exchange || 'NSE')}&prompt=${encodeURIComponent(`Explain ${symbol} multi-horizon ML predictions and top feature drivers.`)}&autoSend=1`}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-purple-500/15 hover:bg-purple-500/25 border border-purple-500/30 text-[11px] font-mono text-purple-300 transition-colors"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-purple-50 hover:bg-purple-100 border border-purple-200 text-[11px] font-mono text-purple-700 transition-colors"
                 >
                   <Brain className="w-3 h-3" />
                   <span>Explain Forecast with AI</span>
@@ -410,17 +410,17 @@ export default function StockPredictionDashboard({ stock, selectedExchange }) {
             </div>
 
             {/* Subtitle Metadata Line */}
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-mono text-slate-400">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-mono text-slate-500">
               <span>
-                As of Date: <strong className="text-slate-200">{asOfDate || 'Latest Close'}</strong>
+                As of Date: <strong className="text-slate-800">{asOfDate || 'Latest Close'}</strong>
               </span>
               <span>•</span>
               <span>
-                Warm-up: <strong className="text-slate-200">{candlesUsed} sessions</strong>
+                Warm-up: <strong className="text-slate-800">{candlesUsed} sessions</strong>
               </span>
               <span>•</span>
               <span>
-                Total Latency: <strong className="text-emerald-400">{totalExecutionTimeMs?.toFixed(1) || '—'} ms</strong>
+                Total Latency: <strong className="text-emerald-600">{totalExecutionTimeMs?.toFixed(1) || '—'} ms</strong>
               </span>
             </div>
           </div>
@@ -428,7 +428,7 @@ export default function StockPredictionDashboard({ stock, selectedExchange }) {
           {/* Right: Horizon Switcher & Refresh Button */}
           <div className="flex flex-wrap items-center gap-2">
             {/* Horizon Filter Tabs */}
-            <div className="flex items-center gap-1 p-1 bg-slate-900 border border-fintech-border rounded-xl">
+            <div className="flex items-center gap-1 p-1 bg-slate-100 border border-slate-200 rounded-xl">
               {HORIZON_TABS.map((tab) => {
                 const isSelected = activeHorizon === tab.id;
                 return (
@@ -438,8 +438,8 @@ export default function StockPredictionDashboard({ stock, selectedExchange }) {
                     disabled={loading}
                     className={`px-2.5 py-1 rounded-lg text-xs font-mono font-medium transition-all ${
                       isSelected
-                        ? 'bg-blue-600 text-white shadow-md shadow-blue-500/20'
-                        : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+                        ? 'bg-blue-600 text-white shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-white'
                     } ${loading ? 'opacity-70 cursor-not-allowed' : ''}`}
                   >
                     {tab.label}
@@ -503,14 +503,14 @@ export default function StockPredictionDashboard({ stock, selectedExchange }) {
       )}
 
       {/* Statutory Educational & Regulatory Disclaimer */}
-      <Card className="p-4 bg-amber-950/15 border-amber-500/30 text-amber-200/90 text-xs">
+      <Card className="p-4 bg-amber-50/80 border-amber-200 text-amber-900 text-xs">
         <div className="flex items-start gap-3">
-          <ShieldAlert className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+          <ShieldAlert className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
           <div className="space-y-1">
-            <div className="font-mono font-bold text-amber-300 uppercase tracking-wider text-[11px]">
+            <div className="font-mono font-bold text-amber-800 uppercase tracking-wider text-[11px]">
               Statutory Research & Educational Disclaimer
             </div>
-            <p className="leading-relaxed font-sans text-slate-300 text-[11px]">
+            <p className="leading-relaxed font-sans text-amber-900/90 text-[11px]">
               {disclaimer || DEFAULT_PREDICTION_DISCLAIMER}
             </p>
           </div>

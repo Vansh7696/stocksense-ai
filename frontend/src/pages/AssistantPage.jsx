@@ -411,7 +411,7 @@ export default function AssistantPage() {
   };
 
   return (
-    <div className="h-[calc(100vh-8.5rem)] min-h-[540px] flex rounded-xl border border-fintech-border bg-fintech-dark overflow-hidden shadow-xl">
+    <div className="h-[calc(100vh-8.5rem)] min-h-[540px] flex rounded-xl border border-slate-200 bg-white overflow-hidden shadow-sm">
       {/* Left Conversation History Sidebar */}
       <ConversationSidebar
         conversations={conversations}
@@ -429,29 +429,29 @@ export default function AssistantPage() {
       />
 
       {/* Center Research Workspace */}
-      <div className="flex-1 flex flex-col min-w-0 bg-fintech-dark">
+      <div className="flex-1 flex flex-col min-w-0 bg-slate-50/70">
         {/* Workspace Header */}
-        <div className="px-4 py-3 border-b border-fintech-border bg-fintech-card/70 flex flex-wrap items-center justify-between gap-2">
+        <div className="px-4 py-3 border-b border-slate-200 bg-white flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
               onClick={() => setMobileThreadsOpen(true)}
               aria-label="Open conversations menu"
-              className="lg:hidden p-1.5 rounded-lg bg-fintech-surface border border-fintech-border text-slate-300 hover:text-white"
+              className="lg:hidden p-1.5 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 hover:text-slate-900"
             >
               <PanelLeftOpen className="w-4 h-4" />
             </button>
 
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h1 className="text-sm sm:text-base font-bold text-white truncate">
+                <h1 className="text-sm sm:text-base font-bold text-slate-900 truncate">
                   {activeConversation?.title || 'AI Financial Research Assistant'}
                 </h1>
                 <Badge variant="cyan" size="xs">
                   Grounded
                 </Badge>
               </div>
-              <p className="text-[11px] text-slate-400 font-mono truncate">
+              <p className="text-[11px] text-slate-500 font-mono truncate">
                 Multi-turn NSE/BSE research backed by persisted OHLCV, indicators, ML, news & drift telemetry
               </p>
             </div>
@@ -463,38 +463,38 @@ export default function AssistantPage() {
               <button
                 type="button"
                 onClick={() => setStockPickerOpen((prev) => !prev)}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-fintech-surface border border-fintech-border hover:border-blue-500/50 text-xs font-mono text-slate-200 transition-colors"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 hover:border-blue-300 text-xs font-mono text-slate-700 transition-colors"
                 data-testid="stock-context-selector"
               >
-                <Building2 className="w-3.5 h-3.5 text-blue-400" />
+                <Building2 className="w-3.5 h-3.5 text-blue-600" />
                 <span>{activeSymbol ? `Stock: ${activeSymbol}` : 'Attach Stock Context'}</span>
               </button>
 
               {stockPickerOpen && (
-                <div className="absolute right-0 mt-1.5 w-72 rounded-xl bg-fintech-card border border-fintech-border shadow-2xl p-2.5 z-30 space-y-2">
+                <div className="absolute right-0 mt-1.5 w-72 rounded-xl bg-white border border-slate-200 shadow-xl p-2.5 z-30 space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10px] font-mono uppercase text-slate-400 font-semibold">
+                    <span className="text-[10px] font-mono uppercase text-slate-500 font-semibold">
                       Anchor Stock Context
                     </span>
                     <button
                       type="button"
                       onClick={() => setStockPickerOpen(false)}
                       aria-label="Close stock picker"
-                      className="text-slate-400 hover:text-white"
+                      className="text-slate-400 hover:text-slate-700"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
                   </div>
 
                   <div className="relative">
-                    <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2 top-1/2 -translate-y-1/2" />
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
                       value={stockSearch}
                       onChange={(e) => setStockSearch(e.target.value)}
                       placeholder="Search symbol (RELIANCE, TCS)..."
                       aria-label="Search stock symbol"
-                      className="w-full pl-7 pr-2 py-1 rounded bg-fintech-surface border border-fintech-border text-xs text-white focus:outline-none focus:border-blue-500"
+                      className="w-full pl-7 pr-2 py-1 rounded bg-white border border-slate-300 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-500"
                     />
                   </div>
 
@@ -503,13 +503,13 @@ export default function AssistantPage() {
                       <button
                         type="button"
                         onClick={() => handleAttachStockContext(null)}
-                        className="w-full text-left px-2 py-1.5 rounded text-[11px] font-mono text-amber-300 hover:bg-amber-500/10"
+                        className="w-full text-left px-2 py-1.5 rounded text-[11px] font-mono text-amber-700 hover:bg-amber-50"
                       >
                         Clear Stock Context (Market-wide)
                       </button>
                     )}
                     {loadingStocks ? (
-                      <div className="text-[11px] text-slate-400 p-2 font-mono">Searching stocks...</div>
+                      <div className="text-[11px] text-slate-500 p-2 font-mono">Searching stocks...</div>
                     ) : stockOptions.length === 0 ? (
                       <div className="text-[11px] text-slate-500 p-2 font-mono">No matching active equities.</div>
                     ) : (
@@ -518,11 +518,11 @@ export default function AssistantPage() {
                           key={st.id}
                           type="button"
                           onClick={() => handleAttachStockContext(st)}
-                          className="w-full text-left px-2 py-1.5 rounded hover:bg-fintech-surface flex items-center justify-between gap-2 text-xs"
+                          className="w-full text-left px-2 py-1.5 rounded hover:bg-slate-50 flex items-center justify-between gap-2 text-xs"
                         >
                           <div className="min-w-0">
-                            <div className="font-mono font-bold text-white">{st.symbol}</div>
-                            <div className="text-[10px] text-slate-400 truncate">{st.companyName}</div>
+                            <div className="font-mono font-bold text-slate-900">{st.symbol}</div>
+                            <div className="text-[10px] text-slate-500 truncate">{st.companyName}</div>
                           </div>
                           <Badge variant={st.exchange?.code === 'NSE' ? 'info' : 'purple'} size="xs">
                             {st.exchange?.code || 'NSE'}
@@ -538,10 +538,10 @@ export default function AssistantPage() {
             <button
               type="button"
               onClick={() => setEvidenceOpen((prev) => !prev)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-fintech-surface border border-fintech-border hover:border-blue-500/50 text-xs font-mono text-slate-200 transition-colors"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 hover:border-blue-300 text-xs font-mono text-slate-700 transition-colors"
               aria-label="Toggle evidence drawer"
             >
-              <PanelRightOpen className="w-3.5 h-3.5 text-emerald-400" />
+              <PanelRightOpen className="w-3.5 h-3.5 text-emerald-600" />
               <span className="hidden sm:inline">{evidenceOpen ? 'Hide Sources' : 'Show Sources'}</span>
             </button>
           </div>
@@ -549,16 +549,16 @@ export default function AssistantPage() {
 
         {/* Error / Auth Recovery Banner */}
         {errorBanner && (
-          <div className="mx-4 mt-3 p-3 rounded-xl bg-rose-950/30 border border-rose-500/40 text-xs text-rose-200 flex flex-wrap items-center justify-between gap-2">
+          <div className="mx-4 mt-3 p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
               <span>{errorBanner}</span>
             </div>
             <div className="flex items-center gap-2">
               {authExpired ? (
                 <Link
                   to="/login"
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-blue-600 hover:bg-blue-500 text-white font-mono text-[11px]"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-blue-600 hover:bg-blue-700 text-white font-mono text-[11px]"
                 >
                   <LogIn className="w-3 h-3" />
                   Sign In
@@ -567,7 +567,7 @@ export default function AssistantPage() {
                 <button
                   type="button"
                   onClick={() => setErrorBanner(null)}
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 font-mono text-[11px]"
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded bg-white border border-rose-200 hover:bg-rose-100 text-rose-700 font-mono text-[11px]"
                 >
                   <RefreshCw className="w-3 h-3" />
                   Dismiss
@@ -586,16 +586,16 @@ export default function AssistantPage() {
             </div>
           ) : messages.length === 0 ? (
             <div className="max-w-2xl mx-auto py-8 text-center space-y-5">
-              <div className="mx-auto w-12 h-12 rounded-2xl bg-blue-600/15 border border-blue-500/30 flex items-center justify-center text-blue-400">
+              <div className="mx-auto w-12 h-12 rounded-2xl bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-600">
                 <BotMessageSquare className="w-6 h-6" />
               </div>
               <div className="space-y-1.5">
-                <h2 className="text-base font-bold text-white">
+                <h2 className="text-base font-bold text-slate-900">
                   {activeSymbol
                     ? `Research Assistant Ready for ${activeSymbol}`
                     : 'Ask StockSense AI About Any NSE/BSE Stock'}
                 </h2>
-                <p className="text-xs text-slate-400 leading-relaxed">
+                <p className="text-xs text-slate-600 leading-relaxed">
                   Every answer synthesizes verified local OHLCV candles, RSI/MACD/SMA indicators, ML horizon forecasts, contextual news sentiment, company fundamentals, and data drift status — with clickable citations.
                 </p>
               </div>
@@ -607,13 +607,13 @@ export default function AssistantPage() {
                     type="button"
                     onClick={() => sendMessage(sp.prompt)}
                     disabled={sending}
-                    className="p-3 rounded-xl bg-fintech-surface hover:bg-fintech-surface/80 border border-fintech-border hover:border-blue-500/40 transition-colors group"
+                    className="p-3 rounded-xl bg-white hover:bg-blue-50/40 border border-slate-200 hover:border-blue-300 transition-colors group shadow-xs"
                   >
-                    <div className="flex items-center gap-1.5 text-xs font-mono font-bold text-blue-400 mb-1">
+                    <div className="flex items-center gap-1.5 text-xs font-mono font-bold text-blue-600 mb-1">
                       <Sparkles className="w-3.5 h-3.5" />
                       <span>{sp.label}</span>
                     </div>
-                    <p className="text-[11px] text-slate-300 line-clamp-2 leading-snug">
+                    <p className="text-[11px] text-slate-600 line-clamp-2 leading-snug">
                       {sp.prompt}
                     </p>
                   </button>
@@ -636,8 +636,8 @@ export default function AssistantPage() {
                 />
               ))}
               {sending && (
-                <div className="max-w-3xl rounded-2xl bg-fintech-surface border border-fintech-border p-4 space-y-2 animate-pulse">
-                  <div className="text-xs font-mono text-blue-400">
+                <div className="max-w-3xl rounded-2xl bg-white border border-slate-200 p-4 space-y-2 animate-pulse shadow-xs">
+                  <div className="text-xs font-mono text-blue-600">
                     Gathering verified OHLCV, technicals, ML signals & news evidence...
                   </div>
                   <Skeleton className="h-3 w-3/4" />
@@ -655,7 +655,7 @@ export default function AssistantPage() {
             e.preventDefault();
             sendMessage(composerText);
           }}
-          className="p-3 sm:p-4 border-t border-fintech-border bg-fintech-card/60 space-y-2"
+          className="p-3 sm:p-4 border-t border-slate-200 bg-white space-y-2"
         >
           {messages.length > 0 && (
             <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
@@ -665,7 +665,7 @@ export default function AssistantPage() {
                   type="button"
                   onClick={() => sendMessage(sp.prompt)}
                   disabled={sending}
-                  className="shrink-0 px-2.5 py-1 rounded-full bg-fintech-surface hover:bg-blue-600/15 border border-fintech-border hover:border-blue-500/40 text-[11px] font-mono text-slate-300 hover:text-blue-300 transition-colors"
+                  className="shrink-0 px-2.5 py-1 rounded-full bg-slate-50 hover:bg-blue-50 border border-slate-200 hover:border-blue-300 text-[11px] font-mono text-slate-600 hover:text-blue-700 transition-colors"
                 >
                   {sp.label}
                 </button>
@@ -692,7 +692,7 @@ export default function AssistantPage() {
               aria-label="Research question input"
               maxLength={2000}
               disabled={sending}
-              className="flex-1 resize-none rounded-xl bg-fintech-surface border border-fintech-border focus:border-blue-500 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none"
+              className="flex-1 resize-none rounded-xl bg-white border border-slate-300 focus:border-blue-500 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
             />
             <Button
               type="submit"

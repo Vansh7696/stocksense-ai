@@ -1,17 +1,19 @@
 import prisma from '../config/prisma.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { classifyCandleCompleteness } from './tradingCalendar.js';
+import {
+  CANONICAL_INTERVALS,
+  ALLOWED_PRICE_INTERVALS,
+  normalizeCanonicalInterval,
+  resolveCanonicalIntervalOrThrow,
+} from './intervals.js';
 
-export const ALLOWED_PRICE_INTERVALS = new Set([
-  '1m',
-  '5m',
-  '15m',
-  '30m',
-  '1h',
-  '1D',
-  '1W',
-  '1M',
-]);
+export {
+  CANONICAL_INTERVALS,
+  ALLOWED_PRICE_INTERVALS,
+  normalizeCanonicalInterval,
+  resolveCanonicalIntervalOrThrow,
+};
 
 /**
  * Resolves effective price query date bounds, applying optional environment date ceiling.

@@ -17,26 +17,26 @@ export function getSentimentMeta(label) {
       return {
         variant: 'bullish',
         text: label.toUpperCase(),
-        textColor: 'text-emerald-400',
-        bgAccent: 'bg-emerald-500/10 border-emerald-500/30',
-        barColor: 'bg-emerald-500',
+        textColor: 'text-emerald-700',
+        bgAccent: 'bg-emerald-50 border-emerald-200',
+        barColor: 'bg-emerald-600',
       };
     case 'BEARISH':
     case 'NEGATIVE':
       return {
         variant: 'bearish',
         text: label.toUpperCase(),
-        textColor: 'text-rose-400',
-        bgAccent: 'bg-rose-500/10 border-rose-500/30',
-        barColor: 'bg-rose-500',
+        textColor: 'text-rose-700',
+        bgAccent: 'bg-rose-50 border-rose-200',
+        barColor: 'bg-rose-600',
       };
     case 'NEUTRAL':
     default:
       return {
         variant: 'neutral',
         text: 'NEUTRAL',
-        textColor: 'text-slate-300',
-        bgAccent: 'bg-slate-800/60 border-slate-700',
+        textColor: 'text-slate-700',
+        bgAccent: 'bg-slate-100 border-slate-200',
         barColor: 'bg-slate-500',
       };
   }

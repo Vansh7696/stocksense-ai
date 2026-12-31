@@ -6,6 +6,7 @@ import cacheService, {
 import { AppError } from '../middleware/errorHandler.js';
 import {
   ALLOWED_PRICE_INTERVALS,
+  resolveCanonicalIntervalOrThrow,
   attachLatestCandlesToStocks,
   computeEffectivePriceQueryBounds,
   rethrowSafeDatabaseError,
@@ -466,7 +467,7 @@ export async function getStockPrices(req, res, next) {
   try {
     const { id: rawId } = req.params;
     const {
-      interval = '1D',
+      interval: rawInterval = '1D',
       from,
       to,
       exchange,
@@ -480,13 +481,7 @@ export async function getStockPrices(req, res, next) {
       throw new AppError('Stock identifier parameter is required.', 400, 'INVALID_STOCK_ID');
     }
 
-    if (!ALLOWED_PRICE_INTERVALS.has(interval)) {
-      throw new AppError(
-        `Invalid interval "${interval}". Allowed intervals: ${Array.from(ALLOWED_PRICE_INTERVALS).join(', ')}`,
-        400,
-        'INVALID_INTERVAL'
-      );
-    }
+    const interval = resolveCanonicalIntervalOrThrow(rawInterval);
 
     const page = parseInt(rawPage, 10);
     const limit = parseInt(rawLimit, 10);

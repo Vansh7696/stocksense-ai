@@ -14,8 +14,8 @@ export default function ProtectedRoute({ children }) {
   if (isLoading) {
     return (
       <div className="min-h-[50vh] flex flex-col items-center justify-center space-y-3">
-        <Loader2 className="w-8 h-8 animate-spin text-blue-500" />
-        <p className="text-xs font-mono text-slate-400">Verifying secure session...</p>
+        <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
+        <p className="text-xs font-mono text-slate-600">Verifying secure session...</p>
       </div>
     );
   }

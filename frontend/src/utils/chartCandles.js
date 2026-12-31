@@ -6,8 +6,66 @@
 
 export const IST_TIMEZONE = 'Asia/Kolkata';
 
-const INTRADAY_INTERVAL_CHECK = (interval) =>
-  Boolean(interval && !['1D', '1W', '1M'].includes(interval));
+export const SUPPORTED_CHART_INTERVALS = Object.freeze([
+  '1D',
+  '1W',
+  '1M',
+  '1h',
+  '30m',
+  '15m',
+  '5m',
+  '1m',
+]);
+
+const CASE_INSENSITIVE_CHART_INTERVAL_ALIASES = Object.freeze({
+  '1min': '1m',
+  minute: '1m',
+  '1minute': '1m',
+  '5m': '5m',
+  '5min': '5m',
+  '15m': '15m',
+  '15min': '15m',
+  '30m': '30m',
+  '30min': '30m',
+  '1h': '1h',
+  '60m': '1h',
+  '1hr': '1h',
+  hour: '1h',
+  '1hour': '1h',
+  '1d': '1D',
+  day: '1D',
+  daily: '1D',
+  '1w': '1W',
+  week: '1W',
+  weekly: '1W',
+  '1mo': '1M',
+  month: '1M',
+  monthly: '1M',
+});
+
+/**
+ * Normalizes a UI or URL timeframe interval into its canonical backend API token while
+ * keeping `"1m"` (1 minute) and `"1M"` (1 month) strictly distinct.
+ *
+ * @param {string|null|undefined} rawInterval
+ * @param {string} [fallback='1D']
+ * @returns {string}
+ */
+export function normalizeChartInterval(rawInterval, fallback = '1D') {
+  if (typeof rawInterval !== 'string') return fallback;
+  const trimmed = rawInterval.trim();
+  if (!trimmed) return fallback;
+  if (trimmed === '1m') return '1m';
+  if (trimmed === '1M') return '1M';
+  return CASE_INSENSITIVE_CHART_INTERVAL_ALIASES[trimmed.toLowerCase()] || fallback;
+}
+
+const INTRADAY_INTERVAL_CHECK = (interval) => {
+  const canonical = normalizeChartInterval(interval, '');
+  return Boolean(canonical && !['1D', '1W', '1M'].includes(canonical));
+};
+
+export const isIntradayChartInterval = INTRADAY_INTERVAL_CHECK;
 
 /**
  * Constructs canonical query parameters for chart OHLCV candle retrieval.
@@ -23,7 +81,7 @@ export function buildStockPriceQueryParams(
   { exchange, limit = 1000, latest = true } = {}
 ) {
   const params = {
-    interval,
+    interval: normalizeChartInterval(interval, '1D'),
     limit,
     latest: latest ? 'true' : 'false',
   };

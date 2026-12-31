@@ -62,20 +62,20 @@ function getDirectionMeta(label) {
       return {
         text: 'BULLISH (UP)',
         badgeVariant: 'bullish',
-        cardBorder: 'border-emerald-500/40 hover:border-emerald-500/60',
-        glowColor: 'shadow-emerald-500/10',
-        textColor: 'text-emerald-400',
-        bgAccent: 'bg-emerald-500/10',
+        cardBorder: 'border-emerald-200 hover:border-emerald-300',
+        glowColor: 'shadow-emerald-600/5',
+        textColor: 'text-emerald-700',
+        bgAccent: 'bg-emerald-50',
         Icon: TrendingUp,
       };
     case 'DOWN':
       return {
         text: 'BEARISH (DOWN)',
         badgeVariant: 'bearish',
-        cardBorder: 'border-rose-500/40 hover:border-rose-500/60',
-        glowColor: 'shadow-rose-500/10',
-        textColor: 'text-rose-400',
-        bgAccent: 'bg-rose-500/10',
+        cardBorder: 'border-rose-200 hover:border-rose-300',
+        glowColor: 'shadow-rose-600/5',
+        textColor: 'text-rose-700',
+        bgAccent: 'bg-rose-50',
         Icon: TrendingDown,
       };
     case 'NEUTRAL':
@@ -83,10 +83,10 @@ function getDirectionMeta(label) {
       return {
         text: 'NEUTRAL (CONSOLIDATION)',
         badgeVariant: 'neutral',
-        cardBorder: 'border-slate-700 hover:border-slate-600',
-        glowColor: 'shadow-slate-500/5',
-        textColor: 'text-slate-300',
-        bgAccent: 'bg-slate-800/60',
+        cardBorder: 'border-slate-200 hover:border-slate-300',
+        glowColor: 'shadow-slate-900/5',
+        textColor: 'text-slate-700',
+        bgAccent: 'bg-slate-50',
         Icon: Minus,
       };
   }
@@ -152,21 +152,21 @@ export default function HorizonPredictionCard({ prediction }) {
 
   return (
     <Card
-      className={`p-5 flex flex-col justify-between transition-all duration-300 shadow-lg ${dir.cardBorder} ${dir.glowColor} bg-gradient-to-b from-fintech-surface via-fintech-card to-fintech-surface`}
+      className={`p-5 flex flex-col justify-between transition-all duration-300 shadow-sm ${dir.cardBorder} ${dir.glowColor} bg-white`}
     >
       <div className="space-y-4">
         {/* Card Header: Horizon Tag & Title */}
-        <div className="flex items-start justify-between gap-2 border-b border-fintech-border/60 pb-3">
+        <div className="flex items-start justify-between gap-2 border-b border-slate-200 pb-3">
           <div>
             <div className="flex items-center gap-2">
               <Badge variant={header.badgeVariant} size="xs" mono>
                 {header.tag}
               </Badge>
-              <span className="text-[11px] font-mono text-slate-400">
+              <span className="text-[11px] font-mono text-slate-500">
                 {header.subtitle}
               </span>
             </div>
-            <h3 className="text-base font-bold text-white mt-1 font-mono tracking-tight">
+            <h3 className="text-base font-bold text-slate-900 mt-1 font-mono tracking-tight">
               {header.title}
             </h3>
           </div>
@@ -176,7 +176,7 @@ export default function HorizonPredictionCard({ prediction }) {
             <span className="text-[10px] font-mono uppercase tracking-wider text-slate-500 block">
               CHAMPION
             </span>
-            <span className="text-xs font-mono font-semibold text-slate-300">
+            <span className="text-xs font-mono font-semibold text-slate-700">
               {model.modelId?.split('_')?.[0]?.toUpperCase() || 'ML'}
             </span>
           </div>
@@ -185,7 +185,7 @@ export default function HorizonPredictionCard({ prediction }) {
         {/* Primary Direction & Confidence Callout */}
         <div className={`p-4 rounded-xl border ${dir.cardBorder} ${dir.bgAccent} flex items-center justify-between`}>
           <div className="space-y-1">
-            <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400 block">
+            <span className="text-[10px] font-mono uppercase tracking-wider text-slate-500 block">
               PREDICTED DIRECTION
             </span>
             <div className="flex items-center gap-2">
@@ -197,27 +197,27 @@ export default function HorizonPredictionCard({ prediction }) {
           </div>
 
           <div className="text-right space-y-0.5">
-            <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400 block">
+            <span className="text-[10px] font-mono uppercase tracking-wider text-slate-500 block">
               CONFIDENCE
             </span>
-            <div className="text-lg font-black font-mono text-white">
+            <div className="text-lg font-black font-mono text-slate-900">
               {confidencePct}%
             </div>
           </div>
         </div>
 
         {/* Expected Movement & Threshold */}
-        <div className="p-3 rounded-lg bg-slate-900/60 border border-fintech-border/70 space-y-1.5 text-xs font-mono">
-          <div className="flex items-center justify-between text-slate-400 text-[11px]">
+        <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-1.5 text-xs font-mono">
+          <div className="flex items-center justify-between text-slate-500 text-[11px]">
             <span>EXPECTED MOVEMENT</span>
-            <span className="text-slate-300 font-semibold">{expectedMovementText}</span>
+            <span className="text-slate-800 font-semibold">{expectedMovementText}</span>
           </div>
           <div className="flex items-center justify-between text-slate-500 text-[10px]">
             <span>TARGET THRESHOLD</span>
-            <span className="text-slate-400 font-mono">±{thresholdPctFormatted}%</span>
+            <span className="text-slate-600 font-mono">±{thresholdPctFormatted}%</span>
           </div>
           {targetDefinition && (
-            <div className="text-[10px] text-slate-400/90 pt-1 border-t border-slate-800/80 leading-relaxed font-sans">
+            <div className="text-[10px] text-slate-500 pt-1 border-t border-slate-200 leading-relaxed font-sans">
               {targetDefinition}
             </div>
           )}
@@ -225,7 +225,7 @@ export default function HorizonPredictionCard({ prediction }) {
 
         {/* Probability Distribution Visualization */}
         <div className="space-y-1.5 pt-1">
-          <div className="flex items-center justify-between text-[11px] font-mono text-slate-400">
+          <div className="flex items-center justify-between text-[11px] font-mono text-slate-500">
             <span>PROBABILITY DISTRIBUTION</span>
             <span className="text-slate-500 text-[10px]">3-Class Softmax</span>
           </div>
@@ -236,51 +236,51 @@ export default function HorizonPredictionCard({ prediction }) {
         </div>
 
         {/* Execution Timing Window */}
-        <div className="pt-2 border-t border-fintech-border/50 text-[11px] font-mono space-y-1">
-          <div className="flex items-center justify-between text-slate-400">
-            <span className="flex items-center gap-1.5 text-slate-400">
-              <Clock className="w-3.5 h-3.5 text-blue-400" />
+        <div className="pt-2 border-t border-slate-200 text-[11px] font-mono space-y-1">
+          <div className="flex items-center justify-between text-slate-500">
+            <span className="flex items-center gap-1.5 text-slate-500">
+              <Clock className="w-3.5 h-3.5 text-blue-600" />
               <span>Entry:</span>
             </span>
-            <span className="text-slate-200 font-medium">{entryTiming}</span>
+            <span className="text-slate-800 font-medium">{entryTiming}</span>
           </div>
-          <div className="flex items-center justify-between text-slate-400">
-            <span className="flex items-center gap-1.5 text-slate-400">
-              <Clock className="w-3.5 h-3.5 text-purple-400" />
+          <div className="flex items-center justify-between text-slate-500">
+            <span className="flex items-center gap-1.5 text-slate-500">
+              <Clock className="w-3.5 h-3.5 text-purple-600" />
               <span>Exit:</span>
             </span>
-            <span className="text-slate-200 font-medium">{exitTiming}</span>
+            <span className="text-slate-800 font-medium">{exitTiming}</span>
           </div>
         </div>
 
         {/* Key Technical Drivers (Attribution Preview) */}
         {attributions.length > 0 && (
-          <div className="pt-2 border-t border-fintech-border/50">
+          <div className="pt-2 border-t border-slate-200">
             <button
               type="button"
               onClick={() => setShowAttributions((prev) => !prev)}
-              className="w-full flex items-center justify-between text-[11px] font-mono text-cyan-400 hover:text-cyan-300 transition-colors"
+              className="w-full flex items-center justify-between text-[11px] font-mono text-blue-600 hover:text-blue-700 transition-colors"
             >
               <span className="flex items-center gap-1.5 font-semibold">
-                <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
+                <Sparkles className="w-3.5 h-3.5 text-blue-600" />
                 <span>Key Technical Drivers ({attributions.length})</span>
               </span>
               {showAttributions ? (
-                <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
+                <ChevronUp className="w-3.5 h-3.5 text-slate-500" />
               ) : (
-                <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
               )}
             </button>
 
             {showAttributions && (
-              <div className="mt-2.5 space-y-2 p-2.5 rounded-lg bg-slate-900/80 border border-slate-800 text-[10px] font-mono animate-fadeIn">
+              <div className="mt-2.5 space-y-2 p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-[10px] font-mono animate-fadeIn">
                 {attributions.slice(0, 3).map((attr, idx) => {
                   const contrib = attr.contribution || 0;
                   const isPos = contrib > 0;
                   return (
                     <div key={attr.feature || idx} className="space-y-1">
                       <div className="flex items-center justify-between">
-                        <span className="text-slate-300 font-semibold truncate max-w-[140px]">
+                        <span className="text-slate-800 font-semibold truncate max-w-[140px]">
                           {attr.displayName || attr.display_name || attr.feature}
                         </span>
                         <div className="flex items-center gap-1">
@@ -289,7 +289,7 @@ export default function HorizonPredictionCard({ prediction }) {
                           </span>
                           <span
                             className={`font-bold ${
-                              isPos ? 'text-emerald-400' : 'text-rose-400'
+                              isPos ? 'text-emerald-600' : 'text-rose-600'
                             }`}
                           >
                             {isPos ? `+${contrib.toFixed(3)}` : contrib.toFixed(3)}
@@ -297,7 +297,7 @@ export default function HorizonPredictionCard({ prediction }) {
                         </div>
                       </div>
                       {attr.description && (
-                        <p className="text-[9.5px] font-sans text-slate-400 leading-tight">
+                        <p className="text-[9.5px] font-sans text-slate-600 leading-tight">
                           {attr.description}
                         </p>
                       )}
@@ -311,14 +311,14 @@ export default function HorizonPredictionCard({ prediction }) {
       </div>
 
       {/* Card Footer: Model Provenance Details */}
-      <div className="mt-4 pt-3 border-t border-fintech-border/70">
+      <div className="mt-4 pt-3 border-t border-slate-200">
         <button
           type="button"
           onClick={() => setShowDetails((prev) => !prev)}
-          className="w-full flex items-center justify-between text-[11px] font-mono text-slate-400 hover:text-white transition-colors"
+          className="w-full flex items-center justify-between text-[11px] font-mono text-slate-600 hover:text-slate-900 transition-colors"
         >
           <span className="flex items-center gap-1.5">
-            <Cpu className="w-3.5 h-3.5 text-cyan-400" />
+            <Cpu className="w-3.5 h-3.5 text-cyan-600" />
             <span>Model Provenance & Latency</span>
           </span>
           {showDetails ? (
@@ -329,36 +329,36 @@ export default function HorizonPredictionCard({ prediction }) {
         </button>
 
         {showDetails && (
-          <div className="mt-3 p-3 rounded-lg bg-slate-900/90 border border-fintech-border space-y-2 text-[10px] font-mono text-slate-400 animate-fadeIn">
+          <div className="mt-3 p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-2 text-[10px] font-mono text-slate-600 animate-fadeIn">
             <div className="flex justify-between items-center">
               <span className="text-slate-500">MODEL ID:</span>
-              <span className="text-slate-200 font-bold">{model.modelId || '—'}</span>
+              <span className="text-slate-900 font-bold">{model.modelId || '—'}</span>
             </div>
             <div className="flex justify-between items-center">
               <span className="text-slate-500">ALGORITHM:</span>
-              <span className="text-slate-300 truncate max-w-[180px]" title={model.algorithm}>
+              <span className="text-slate-700 truncate max-w-[180px]" title={model.algorithm}>
                 {model.algorithm || '—'}
               </span>
             </div>
             <div className="flex justify-between items-center">
               <span className="text-slate-500">FEATURE SCHEMA:</span>
-              <span className="text-cyan-400">{model.featureSchemaVersion || 'v1'}</span>
+              <span className="text-cyan-700">{model.featureSchemaVersion || 'v1'}</span>
             </div>
             <div className="flex justify-between items-center">
               <span className="text-slate-500">SHA-256:</span>
               <div className="flex items-center gap-1">
-                <span className="text-slate-300 font-mono" title={model.artifactSha256}>
+                <span className="text-slate-700 font-mono" title={model.artifactSha256}>
                   {truncatedSha}
                 </span>
                 {model.artifactSha256 && (
                   <button
                     type="button"
                     onClick={handleCopySha}
-                    className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-white transition-colors"
+                    className="p-1 rounded hover:bg-slate-200 text-slate-500 hover:text-slate-900 transition-colors"
                     title="Copy full artifact SHA-256 digest"
                   >
                     {copiedSha ? (
-                      <Check className="w-3 h-3 text-emerald-400" />
+                      <Check className="w-3 h-3 text-emerald-600" />
                     ) : (
                       <Copy className="w-3 h-3" />
                     )}
@@ -366,9 +366,9 @@ export default function HorizonPredictionCard({ prediction }) {
                 )}
               </div>
             </div>
-            <div className="flex justify-between items-center pt-1 border-t border-slate-800">
+            <div className="flex justify-between items-center pt-1 border-t border-slate-200">
               <span className="text-slate-500">INFERENCE TIME:</span>
-              <span className="text-emerald-400 font-semibold">{executionTimeMs.toFixed(2)} ms</span>
+              <span className="text-emerald-600 font-semibold">{executionTimeMs.toFixed(2)} ms</span>
             </div>
           </div>
         )}

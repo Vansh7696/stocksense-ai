@@ -12,7 +12,7 @@ import { resolveStockIdentifier } from './stock.controller.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { logger } from '../utils/logger.js';
 import {
-  ALLOWED_PRICE_INTERVALS,
+  resolveCanonicalIntervalOrThrow,
   fetchLatestChronologicalCandles,
 } from '../utils/candleQuery.js';
 
@@ -23,15 +23,9 @@ import {
 export async function getStockPatterns(req, res, next) {
   try {
     const { id } = req.params;
-    const { exchange, interval = '1D' } = req.query;
+    const { exchange, interval: rawInterval = '1D' } = req.query;
 
-    if (!ALLOWED_PRICE_INTERVALS.has(interval)) {
-      throw new AppError(
-        `Invalid interval "${interval}". Allowed intervals: ${Array.from(ALLOWED_PRICE_INTERVALS).join(', ')}`,
-        400,
-        'INVALID_INTERVAL'
-      );
-    }
+    const interval = resolveCanonicalIntervalOrThrow(rawInterval);
 
     // 1. Resolve stock identifier
     const stock = await resolveStockIdentifier(id, exchange, {

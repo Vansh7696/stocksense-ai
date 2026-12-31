@@ -8,8 +8,13 @@ import defaultPrisma from '../../config/prisma.js';
 import defaultRedisClient, { isRedisReady } from '../../config/redis.js';
 import { AppError } from '../../middleware/errorHandler.js';
 import {
-  getExpectedTradingDays,
-  analyzeCandleGaps,
+  resolveCanonicalIntervalOrThrow,
+  isIntradayInterval,
+  getDefaultLookbackDaysForInterval,
+} from '../../utils/intervals.js';
+import {
+  analyzeIntervalCandleCoverage,
+  isIntradaySessionComplete,
   toKolkataDateString,
 } from '../../utils/tradingCalendar.js';
 
@@ -387,19 +392,36 @@ end`;
 
   /**
    * Validates date parameters (YYYY-MM-DD) and chronological ordering in Asia/Kolkata timezone.
-   * Rejects future trading dates.
+   * Rejects future trading dates and uses interval-aware default lookbacks when `from` & `years`
+   * are omitted.
    *
    * @param {string} [from]
    * @param {string} [to]
-   * @param {number} [years=DEFAULT_HISTORICAL_YEARS]
+   * @param {number|null} [years]
+   * @param {string} [interval='1D']
    * @returns {{ fromDate: string, toDate: string }}
    */
-  _validateDateRange(from, to, years = DEFAULT_HISTORICAL_YEARS) {
+  _validateDateRange(from, to, years = null, interval = '1D') {
     const todayKolkata = getKolkataDateString(new Date());
     const toDate = to || todayKolkata;
-    const defaultYears = typeof years === 'number' && years > 0 ? years : DEFAULT_HISTORICAL_YEARS;
-    const defaultFrom = getKolkataDateString(new Date(Date.now() - defaultYears * 365 * 24 * 60 * 60 * 1000));
-    const fromDate = from || defaultFrom;
+    const lookbackDays = getDefaultLookbackDaysForInterval(interval, years);
+
+    let fromDate = from;
+    if (!fromDate) {
+      if (!DATE_REGEX.test(toDate)) {
+        throw new AppError(
+          `Invalid "to" date format: "${toDate}". Expected YYYY-MM-DD.`,
+          400,
+          'INVALID_DATE_TO'
+        );
+      }
+      const anchor = new Date(toDate);
+      if (Number.isNaN(anchor.getTime())) {
+        throw new AppError('Unable to parse date values for historical ingestion.', 400, 'INVALID_DATE');
+      }
+      anchor.setUTCDate(anchor.getUTCDate() - lookbackDays);
+      fromDate = anchor.toISOString().split('T')[0];
+    }
 
     if (!DATE_REGEX.test(fromDate)) {
       throw new AppError(
@@ -467,12 +489,15 @@ end`;
       all = false,
       from,
       to,
-      years,
+      years = null,
       interval = '1D',
       incremental = false,
       dryRun = false,
+      now = new Date(),
       onProgress,
     } = options;
+
+    const canonicalInterval = resolveCanonicalIntervalOrThrow(interval);
 
     const normalizedExchange = typeof exchange === 'string' ? exchange.trim().toUpperCase() : '';
     if (!ALLOWED_INGESTION_EXCHANGES.has(normalizedExchange)) {
@@ -484,7 +509,7 @@ end`;
     }
 
     const symbols = this._normalizeSymbols(rawSymbols || singleSymbol, all);
-    const { fromDate, toDate } = this._validateDateRange(from, to, years);
+    const { fromDate, toDate } = this._validateDateRange(from, to, years, canonicalInterval);
     const lockCtx = this._createLockContext();
 
     // 1. Acquire distributed lock (fail-closed) scoped to this execution
@@ -586,7 +611,7 @@ end`;
           const latestCandle = await this.prisma.historicalPrice.findFirst({
             where: {
               stockId: stock.id,
-              interval,
+              interval: canonicalInterval,
             },
             orderBy: { timestamp: 'desc' },
             select: { timestamp: true },
@@ -594,8 +619,17 @@ end`;
 
           if (latestCandle) {
             const latestDateStr = toKolkataDateString(latestCandle.timestamp);
-            if (latestDateStr >= stockToDate) {
-              // Already fresh up to today
+            const alreadyCurrent = isIntradayInterval(canonicalInterval)
+              ? isIntradaySessionComplete({
+                  latestTimestamp: latestCandle.timestamp,
+                  interval: canonicalInterval,
+                  targetDateStr: stockToDate,
+                  now,
+                })
+              : latestDateStr >= stockToDate;
+
+            if (alreadyCurrent) {
+              // Already fresh up to target window
               perStockResults.push({
                 symbol,
                 instrumentKey,
@@ -622,7 +656,7 @@ end`;
               });
               continue;
             }
-            // Start from the latest existing date to refresh close and fetch subsequent days
+            // Start from the latest existing date to refresh close / fetch remainder of session & subsequent days
             stockFromDate = latestDateStr;
           }
         }
@@ -634,7 +668,7 @@ end`;
         try {
           fetchResult = await this.provider.getHistoricalCandles(
             instrumentKey,
-            interval,
+            canonicalInterval,
             stockFromDate,
             stockToDate,
             {
@@ -705,7 +739,7 @@ end`;
           await this._assertLockHeld(lockCtx);
           persistResult = await this.persistence.persistBatch(
             stock.id,
-            interval,
+            canonicalInterval,
             validCandles,
             {
               dryRun,
@@ -751,12 +785,13 @@ end`;
           stockStatus = 'SUCCESS';
         }
 
-        // 2g. Trading Calendar & Gap Analysis (Excluding Weekends & Indian Exchange Holidays)
-        const expectedTradingDays = getExpectedTradingDays(stockFromDate, stockToDate);
-        const gapAnalysis = analyzeCandleGaps(
-          expectedTradingDays,
-          validCandles.map((c) => c.timestamp)
-        );
+        // 2g. Interval-Aware Trading Calendar & Gap Analysis
+        const gapAnalysis = analyzeIntervalCandleCoverage({
+          interval: canonicalInterval,
+          fromDate: stockFromDate,
+          toDate: stockToDate,
+          candleTimestamps: validCandles.map((c) => c.timestamp),
+        });
 
         const latestCandleDate = validCandles.length > 0
           ? toKolkataDateString(validCandles[validCandles.length - 1].timestamp)
@@ -836,7 +871,7 @@ end`;
         status: overallStatus,
         mode: dryRun ? 'DRY_RUN' : 'LIVE',
         exchange: normalizedExchange,
-        interval,
+        interval: canonicalInterval,
         dateRange: { from: fromDate, to: toDate },
         totalStocks: symbols.length,
         stocksProcessed: perStockResults.length,
