@@ -64,6 +64,9 @@ services:
       HOST: 0.0.0.0
       WEB_CONCURRENCY: ${ML_WEB_CONCURRENCY:-2}
       PRELOAD_APP: "false"
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
       BACKEND_SERVICE_URL: http://backend:5001
       CORS_ORIGINS: '["http://backend:5001"]'
     networks:
@@ -93,6 +96,7 @@ services:
       NODE_ENV: production
       PORT: 5001
       DATABASE_URL: postgresql://${STAGING_POSTGRES_USER:?STAGING_POSTGRES_USER is required}:${STAGING_POSTGRES_PASSWORD:?STAGING_POSTGRES_PASSWORD is required}@postgres:5432/${STAGING_POSTGRES_DB:-stocksense_staging_db}?schema=public&connection_limit=${DB_CONNECTION_LIMIT:-15}
+      ALLOW_INSECURE_INTERNAL_DB_SSL: ${ALLOW_INSECURE_INTERNAL_DB_SSL:-true}
       REDIS_URL: redis://:${STAGING_REDIS_PASSWORD:?STAGING_REDIS_PASSWORD is required}@redis:6379
       REDIS_HOST: redis
       REDIS_PORT: 6379
@@ -150,6 +154,7 @@ services:
       NODE_ENV: production
       START_WORKER: "true"
       DATABASE_URL: postgresql://${STAGING_POSTGRES_USER:?STAGING_POSTGRES_USER is required}:${STAGING_POSTGRES_PASSWORD:?STAGING_POSTGRES_PASSWORD is required}@postgres:5432/${STAGING_POSTGRES_DB:-stocksense_staging_db}?schema=public&connection_limit=${DB_CONNECTION_LIMIT:-10}
+      ALLOW_INSECURE_INTERNAL_DB_SSL: ${ALLOW_INSECURE_INTERNAL_DB_SSL:-true}
       REDIS_URL: redis://:${STAGING_REDIS_PASSWORD:?STAGING_REDIS_PASSWORD is required}@redis:6379
       REDIS_HOST: redis
       REDIS_PORT: 6379

@@ -4,7 +4,7 @@ import {
   closeMarketDataQueue,
   registerDailyMarketSyncSchedule,
 } from '../queues/marketData.queue.js';
-import { config } from '../config/index.js';
+import { config, validateProductionEnvironment } from '../config/index.js';
 import defaultPrisma from '../config/prisma.js';
 import defaultRedisClient from '../config/redis.js';
 import logger from '../utils/logger.js';
@@ -149,6 +149,17 @@ export async function stopWorkers(options = {}) {
 }
 
 if (process.env.START_WORKER === 'true') {
+  if (config.env === 'production') {
+    try {
+      validateProductionEnvironment();
+    } catch (err) {
+      logger.error('Fatal worker startup configuration error: Production environment invalid', {
+        errors: err.validationErrors || [err.message],
+      });
+      process.exit(1);
+    }
+  }
+
   startWorkers({ ownsConnections: true });
 
   const handleSignal = async (signal) => {

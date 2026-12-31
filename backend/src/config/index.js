@@ -192,6 +192,10 @@ export function validateProductionEnvironment(envVars = process.env, targetEnv) 
   }
 
   // 4. Database URL Validation
+  const LOCALHOST_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]', '0.0.0.0']);
+  const REQUIRED_DB_SSL_MODES = new Set(['require', 'verify-ca', 'verify-full']);
+  const INSECURE_PLACEHOLDER_PASSWORDS = new Set(['postgres', 'root', 'password', 'changeme', 'stocksense_password', 'your_secure_password_here']);
+
   const dbUrl = envVars.DATABASE_URL;
   if (!dbUrl || typeof dbUrl !== 'string' || dbUrl.trim().length === 0) {
     errors.push('DATABASE_URL environment variable is mandatory in production.');
@@ -199,20 +203,69 @@ export function validateProductionEnvironment(envVars = process.env, targetEnv) 
     errors.push('DATABASE_URL must be a valid postgresql:// connection URI.');
   } else if (dbUrl.includes('postgres:postgres@') || dbUrl.includes('root:root@')) {
     errors.push('DATABASE_URL must not use default or trivial credentials (postgres:postgres) in production.');
+  } else {
+    try {
+      const parsedDb = new URL(dbUrl);
+      const dbHost = (parsedDb.hostname || '').toLowerCase();
+      const dbPass = parsedDb.password ? decodeURIComponent(parsedDb.password) : '';
+      const sslMode = (parsedDb.searchParams.get('sslmode') || '').toLowerCase();
+      const allowInternalNoSsl = envVars.ALLOW_INSECURE_INTERNAL_DB_SSL === 'true';
+
+      const isSingleLabelInternalHost = Boolean(dbHost) && !LOCALHOST_HOSTS.has(dbHost) && !dbHost.includes('.');
+
+      if (!dbHost || LOCALHOST_HOSTS.has(dbHost)) {
+        errors.push('DATABASE_URL must not target a localhost/loopback host in production.');
+      }
+      if (!dbPass || INSECURE_PLACEHOLDER_PASSWORDS.has(dbPass.toLowerCase())) {
+        errors.push('DATABASE_URL must include a non-trivial password in production.');
+      }
+      if (!REQUIRED_DB_SSL_MODES.has(sslMode) && !(allowInternalNoSsl && isSingleLabelInternalHost)) {
+        errors.push(
+          'DATABASE_URL must enforce TLS via sslmode=require, verify-ca, or verify-full in production (internal non-TLS opt-out applies only to single-label internal service hostnames).'
+        );
+      }
+    } catch {
+      errors.push('DATABASE_URL must be a syntactically valid postgresql:// URI in production.');
+    }
   }
 
-  // 5. Redis URL Validation
+  // 5. Redis URL & Authentication Validation
   const redisUrl = envVars.REDIS_URL;
   if (!redisUrl || typeof redisUrl !== 'string' || redisUrl.trim().length === 0) {
     errors.push('REDIS_URL environment variable is mandatory in production.');
   } else if (!redisUrl.startsWith('redis://') && !redisUrl.startsWith('rediss://')) {
     errors.push('REDIS_URL must begin with redis:// or rediss:// protocol.');
+  } else {
+    try {
+      const parsedRedis = new URL(redisUrl);
+      const redisHost = (parsedRedis.hostname || '').toLowerCase();
+      const redisPassword = parsedRedis.password
+        ? decodeURIComponent(parsedRedis.password)
+        : (envVars.REDIS_PASSWORD || '');
+
+      if (!redisHost || LOCALHOST_HOSTS.has(redisHost)) {
+        errors.push('REDIS_URL must not target a localhost/loopback host in production.');
+      }
+      if (!redisPassword || redisPassword.trim().length === 0 || INSECURE_PLACEHOLDER_PASSWORDS.has(redisPassword.trim().toLowerCase())) {
+        errors.push('REDIS_URL (or REDIS_PASSWORD) must specify a non-trivial Redis authentication password in production.');
+      }
+    } catch {
+      errors.push('REDIS_URL must be a syntactically valid redis:// or rediss:// URI in production.');
+    }
   }
 
   // 6. CORS Origin Security Validation
   const corsOrigin = envVars.CORS_ORIGIN;
   if (!corsOrigin || corsOrigin.trim() === '*' || corsOrigin.includes('*')) {
     errors.push('CORS_ORIGIN cannot be a wildcard (*) in production environments.');
+  }
+
+  // 7. Optional Metrics Auth Token Strength Validation (when configured)
+  const metricsToken = envVars.METRICS_AUTH_TOKEN;
+  if (metricsToken !== undefined && String(metricsToken).trim().length > 0) {
+    if (String(metricsToken).trim().length < 32) {
+      errors.push('METRICS_AUTH_TOKEN must be at least 32 characters long when configured in production.');
+    }
   }
 
   if (errors.length > 0) {
@@ -230,7 +283,9 @@ const currentEnv = process.env.NODE_ENV || 'development';
 export const config = {
   env: currentEnv,
   port: parseInt(process.env.PORT || '5001', 10),
-  corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:5173',
+  corsOrigin: process.env.CORS_ORIGIN !== undefined
+    ? process.env.CORS_ORIGIN
+    : (currentEnv === 'production' ? '' : 'http://localhost:5173'),
   jwt: {
     secret: validateJwtSecret(process.env.JWT_SECRET, currentEnv),
     expiresIn: process.env.JWT_EXPIRES_IN || '7d',

@@ -13,8 +13,8 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-stocksense}
-      POSTGRES_USER: ${POSTGRES_USER:-stocksense_user}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-stocksense_password}
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
     volumes:
       - postgres_prod_data:/var/lib/postgresql/data
     networks:
@@ -42,14 +42,16 @@ services:
     image: redis:7-alpine
     container_name: stocksense-redis-prod
     restart: unless-stopped
-    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru", "--requirepass", "${REDIS_PASSWORD:?REDIS_PASSWORD is required}"]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
     volumes:
       - redis_prod_data:/data
     networks:
       - internal-tier
     # Zero external host port mapping for cache security
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -76,6 +78,11 @@ services:
     environment:
       ENV: production
       PORT: 8000
+      WEB_CONCURRENCY: ${ML_WEB_CONCURRENCY:-2}
+      PRELOAD_APP: "false"
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
       CORS_ORIGINS: '["http://backend:5001"]'
     networks:
       - internal-tier
@@ -115,15 +122,17 @@ services:
     environment:
       NODE_ENV: production
       PORT: 5001
-      DATABASE_URL: postgresql://${POSTGRES_USER:-stocksense_user}:${POSTGRES_PASSWORD:-stocksense_password}@postgres:5432/${POSTGRES_DB:-stocksense}?schema=public
-      REDIS_URL: redis://redis:6379
+      DATABASE_URL: postgresql://${POSTGRES_USER:?POSTGRES_USER is required}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-stocksense}?schema=public&sslmode=${DB_SSL_MODE:-require}
+      ALLOW_INSECURE_INTERNAL_DB_SSL: ${ALLOW_INSECURE_INTERNAL_DB_SSL:-false}
+      REDIS_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD is required}@redis:6379
       REDIS_HOST: redis
       REDIS_PORT: 6379
       ML_SERVICE_URL: http://ml-service:8000
       JWT_SECRET: ${JWT_SECRET}
       APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY}
       CSRF_SECRET: ${CSRF_SECRET}
-      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost}
+      METRICS_AUTH_TOKEN: ${METRICS_AUTH_TOKEN:-}
+      CORS_ORIGIN: ${CORS_ORIGIN:?CORS_ORIGIN is required}
     networks:
       - internal-tier
     # Zero external host port mapping: Express API accessible to clients only via Nginx reverse proxy
