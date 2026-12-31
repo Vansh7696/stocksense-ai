@@ -27,7 +27,7 @@ export default function DashboardLayout() {
   }, []);
 
   return (
-    <div className="flex min-h-screen bg-fintech-dark text-slate-100 font-sans selection:bg-blue-600/30 selection:text-white">
+    <div className="flex min-h-screen bg-fintech-dark text-slate-900 font-sans selection:bg-blue-600/15 selection:text-blue-900">
       {/* Sidebar with Mobile Drawer support */}
       <Sidebar
         isOpen={mobileNavOpen}

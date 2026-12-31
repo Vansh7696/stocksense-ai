@@ -36,18 +36,18 @@ export default function CompanyFundamentalsPanel({ stock }) {
   }, [stock?.id]);
 
   if (loading) {
-    return <Card className="p-6 h-32 bg-fintech-surface border border-fintech-border animate-pulse" />;
+    return <Card className="p-6 h-32 bg-white border border-slate-200 animate-pulse" />;
   }
 
   const latest = fundamentals?.latest || null;
   const corporateActions = Array.isArray(actions?.actions) ? actions.actions : [];
 
   return (
-    <Card className="p-6 bg-fintech-surface/70 border border-fintech-border space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-fintech-border/70 pb-3">
+    <Card className="p-6 bg-white border border-slate-200 space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
         <div className="flex items-center gap-2">
-          <Landmark className="w-4 h-4 text-cyan-400" />
-          <h3 className="text-sm font-bold font-mono text-white uppercase tracking-wider">
+          <Landmark className="w-4 h-4 text-cyan-600" />
+          <h3 className="text-sm font-bold font-mono text-slate-900 uppercase tracking-wider">
             Company Fundamentals & Corporate Actions
           </h3>
         </div>
@@ -58,46 +58,46 @@ export default function CompanyFundamentalsPanel({ stock }) {
 
       {latest ? (
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 text-xs font-mono">
-          <div className="p-3 rounded-lg bg-slate-900/60 border border-fintech-border/60">
-            <span className="text-slate-400 block">P/E RATIO</span>
-            <span className="text-white font-bold">{fmtMetric(latest.peRatio, 'x')}</span>
+          <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+            <span className="text-slate-500 block">P/E RATIO</span>
+            <span className="text-slate-900 font-bold">{fmtMetric(latest.peRatio, 'x')}</span>
           </div>
-          <div className="p-3 rounded-lg bg-slate-900/60 border border-fintech-border/60">
-            <span className="text-slate-400 block">P/B RATIO</span>
-            <span className="text-white font-bold">{fmtMetric(latest.pbRatio, 'x')}</span>
+          <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+            <span className="text-slate-500 block">P/B RATIO</span>
+            <span className="text-slate-900 font-bold">{fmtMetric(latest.pbRatio, 'x')}</span>
           </div>
-          <div className="p-3 rounded-lg bg-slate-900/60 border border-fintech-border/60">
-            <span className="text-slate-400 block">ROE</span>
-            <span className="text-emerald-400 font-bold">{fmtMetric(latest.roePct, '%')}</span>
+          <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+            <span className="text-slate-500 block">ROE</span>
+            <span className="text-emerald-600 font-bold">{fmtMetric(latest.roePct, '%')}</span>
           </div>
-          <div className="p-3 rounded-lg bg-slate-900/60 border border-fintech-border/60">
-            <span className="text-slate-400 block">DEBT / EQUITY</span>
-            <span className="text-white font-bold">{fmtMetric(latest.debtToEquity)}</span>
+          <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+            <span className="text-slate-500 block">DEBT / EQUITY</span>
+            <span className="text-slate-900 font-bold">{fmtMetric(latest.debtToEquity)}</span>
           </div>
-          <div className="p-3 rounded-lg bg-slate-900/60 border border-fintech-border/60">
-            <span className="text-slate-400 block">DIV YIELD</span>
-            <span className="text-white font-bold">{fmtMetric(latest.dividendYieldPct, '%')}</span>
+          <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+            <span className="text-slate-500 block">DIV YIELD</span>
+            <span className="text-slate-900 font-bold">{fmtMetric(latest.dividendYieldPct, '%')}</span>
           </div>
-          <div className="p-3 rounded-lg bg-slate-900/60 border border-fintech-border/60">
-            <span className="text-slate-400 block">EPS (₹)</span>
-            <span className="text-white font-bold">{fmtMetric(latest.eps)}</span>
+          <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+            <span className="text-slate-500 block">EPS (₹)</span>
+            <span className="text-slate-900 font-bold">{fmtMetric(latest.eps)}</span>
           </div>
-          <div className="p-3 rounded-lg bg-slate-900/60 border border-fintech-border/60">
-            <span className="text-slate-400 block">MCAP (₹ CR)</span>
-            <span className="text-white font-bold">
+          <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+            <span className="text-slate-500 block">MCAP (₹ CR)</span>
+            <span className="text-slate-900 font-bold">
               {latest.marketCapCr ? Number(latest.marketCapCr).toLocaleString('en-IN') : 'N/A'}
             </span>
           </div>
         </div>
       ) : (
-        <p className="text-xs font-mono text-slate-400">
+        <p className="text-xs font-mono text-slate-500">
           {fundamentals?.message || 'No verified company fundamental statements are currently persisted for this equity.'}
         </p>
       )}
 
       {/* Corporate Actions */}
       <div className="space-y-2 pt-1">
-        <div className="flex items-center gap-1.5 text-xs font-mono text-slate-400">
+        <div className="flex items-center gap-1.5 text-xs font-mono text-slate-500">
           <CalendarDays className="w-3.5 h-3.5" />
           <span>EXCHANGE CORPORATE ACTIONS ({corporateActions.length})</span>
         </div>
@@ -111,15 +111,15 @@ export default function CompanyFundamentalsPanel({ stock }) {
             {corporateActions.slice(0, 5).map((act) => (
               <div
                 key={act.id}
-                className="p-2.5 rounded-lg bg-slate-900/50 border border-fintech-border/60 flex flex-wrap items-center justify-between gap-2 text-xs font-mono"
+                className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs font-mono"
               >
                 <div className="flex items-center gap-2">
                   <Badge variant="neutral" size="xs" mono>
                     {act.actionType}
                   </Badge>
-                  <span className="text-slate-200">{act.title}</span>
+                  <span className="text-slate-800">{act.title}</span>
                 </div>
-                <span className="text-slate-400">
+                <span className="text-slate-500">
                   Ex-Date: {act.exDate ? new Date(act.exDate).toLocaleDateString('en-IN') : 'TBA'}
                 </span>
               </div>

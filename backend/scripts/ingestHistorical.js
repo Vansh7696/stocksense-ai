@@ -21,12 +21,16 @@ dotenv.config({ path: path.resolve(__dirname, '../.env') });
 import historicalIngestionService, {
   HistoricalIngestionService,
   INITIAL_NSE_EQUITIES,
-  DEFAULT_HISTORICAL_YEARS,
 } from '../src/services/historical/historicalIngestion.service.js';
 import tokenService from '../src/services/token.service.js';
 import prisma from '../src/config/prisma.js';
 import redisClient from '../src/config/redis.js';
 import { getExpectedTradingDays } from '../src/utils/tradingCalendar.js';
+import {
+  CANONICAL_INTERVALS,
+  INTERVAL_DEFAULT_LOOKBACK_DAYS,
+  parseCanonicalIntervalList,
+} from '../src/utils/intervals.js';
 
 const args = process.argv.slice(2);
 
@@ -37,22 +41,25 @@ Usage:
   npm run ingest:historical -- [options]
 
 Options:
-  --symbol=SYM        Single NSE equity symbol (e.g. RELIANCE)
-  --symbols=S1,S2     Comma-separated list of symbols (e.g. RELIANCE,TCS,INFY)
-  --all               Ingest all 5 initial NSE equities (${INITIAL_NSE_EQUITIES.join(', ')})
-  --from=YYYY-MM-DD   Start date (defaults to 3 years ago in Asia/Kolkata)
-  --to=YYYY-MM-DD     End date (defaults to today in Asia/Kolkata)
-  --years=N           Number of historical years when --from is omitted (default: 3)
-  --interval=INTERVAL Candle interval (default: 1D)
-  --incremental       Only ingest missing days since latest stored candle
-  --dry-run           Simulate ingestion without writing to PostgreSQL
-  --mock              Use offline simulated provider (for testing when Upstox token is not configured)
-  --help, -h          Show this help message
+  --symbol=SYM            Single NSE equity symbol (e.g. RELIANCE)
+  --symbols=S1,S2         Comma-separated list of symbols (e.g. RELIANCE,TCS,INFY)
+  --all                   Ingest all 5 initial NSE equities (${INITIAL_NSE_EQUITIES.join(', ')})
+  --from=YYYY-MM-DD       Start date (defaults to interval-aware lookback in Asia/Kolkata)
+  --to=YYYY-MM-DD         End date (defaults to today in Asia/Kolkata)
+  --years=N               Override lookback years when --from is omitted
+  --interval=INTERVAL     Single or comma-separated candle interval(s) (default: 1D)
+  --intervals=I1,I2       Comma-separated candle intervals (e.g. 1D,1W,1M,1h,30m,15m,5m,1m)
+  --all-timeframes        Ingest all supported intervals (${CANONICAL_INTERVALS.join(', ')})
+  --incremental           Only ingest missing candles/sessions since latest stored candle
+  --dry-run               Simulate ingestion without writing to PostgreSQL
+  --mock                  Use offline simulated provider (for testing when Upstox token is not configured)
+  --help, -h              Show this help message
 `);
   process.exit(0);
 }
 
 const isAll = args.includes('--all');
+const isAllTimeframes = args.includes('--all-timeframes');
 const isDryRun = args.includes('--dry-run');
 const isIncremental = args.includes('--incremental');
 const isMock = args.includes('--mock');
@@ -63,14 +70,20 @@ const fromArg = args.find((a) => a.startsWith('--from='));
 const toArg = args.find((a) => a.startsWith('--to='));
 const yearsArg = args.find((a) => a.startsWith('--years='));
 const intervalArg = args.find((a) => a.startsWith('--interval='));
+const intervalsArg = args.find((a) => a.startsWith('--intervals='));
 const exchangeArg = args.find((a) => a.startsWith('--exchange='));
 
 const singleSymbol = symbolArg ? symbolArg.split('=')[1].trim().toUpperCase() : undefined;
 const multipleSymbols = symbolsArg ? symbolsArg.split('=')[1].trim().toUpperCase().split(',') : undefined;
 const from = fromArg ? fromArg.split('=')[1].trim() : undefined;
 const to = toArg ? toArg.split('=')[1].trim() : undefined;
-const years = yearsArg ? parseInt(yearsArg.split('=')[1].trim(), 10) : DEFAULT_HISTORICAL_YEARS;
-const interval = intervalArg ? intervalArg.split('=')[1].trim() : '1D';
+const years = yearsArg ? parseInt(yearsArg.split('=')[1].trim(), 10) : undefined;
+const rawIntervalsInput = intervalsArg
+  ? intervalsArg.split('=')[1].trim()
+  : (intervalArg ? intervalArg.split('=')[1].trim() : undefined);
+const targetIntervals = parseCanonicalIntervalList(rawIntervalsInput, {
+  allTimeframes: isAllTimeframes,
+});
 const exchange = exchangeArg ? exchangeArg.split('=')[1].trim().toUpperCase() : 'NSE';
 
 /**
@@ -138,11 +151,11 @@ async function main() {
   console.log('  StockSense AI — Historical Market Data Ingestion Pipeline    ');
   console.log('===============================================================');
   console.log(`- Mode:        ${isDryRun ? 'DRY RUN (Simulates persistence without writing to database)' : 'LIVE DATABASE WRITE'}`);
-  console.log(`- Strategy:    ${isIncremental ? 'INCREMENTAL (Only ingests missing days since latest candle)' : 'FULL RANGE'}`);
+  console.log(`- Strategy:    ${isIncremental ? 'INCREMENTAL (Only ingests missing periods/bars since latest candle)' : 'FULL RANGE'}`);
   console.log(`- Provider:    ${isMock ? 'OFFLINE MOCK PROVIDER (Simulated)' : 'UPSTOX API V3 (Official Broker)'}`);
-  console.log(`- Interval:    ${interval}`);
+  console.log(`- Intervals:   ${targetIntervals.join(', ')}`);
   console.log(`- Scope:       ${isAll ? 'ALL INITIAL NSE EQUITIES' : (singleSymbol || (multipleSymbols ? multipleSymbols.join(', ') : 'DEFAULT INITIAL 5'))}`);
-  console.log(`- Date From:   ${from || `Default (${years} years ago in Asia/Kolkata)`}`);
+  console.log(`- Date From:   ${from || (years ? `Explicit (${years} years ago in Asia/Kolkata)` : `Interval-aware default (${targetIntervals.map((tf) => `${tf}:${INTERVAL_DEFAULT_LOOKBACK_DAYS[tf]}d`).join(', ')})`)}`);
   console.log(`- Date To:     ${to || 'Default (today in Asia/Kolkata)'}`);
   console.log('---------------------------------------------------------------');
 
@@ -173,69 +186,76 @@ async function main() {
     : historicalIngestionService;
 
   try {
-    const result = await service.ingest({
-      symbol: singleSymbol,
-      symbols: multipleSymbols,
-      exchange,
-      all: isAll,
-      from,
-      to,
-      years,
-      interval,
-      incremental: isIncremental,
-      dryRun: isDryRun,
-      onProgress: ({ symbol, stockIndex, totalStocks, currentRecords, totalRecords }) => {
-        if (currentRecords % 100 === 0 || currentRecords === totalRecords) {
-          process.stdout.write(
-            `\r  [${stockIndex}/${totalStocks}] ${symbol}: Persisted ${currentRecords}/${totalRecords} candles...`
-          );
-        }
-      },
-    });
+    let anyFailed = false;
+    for (const currentInterval of targetIntervals) {
+      const result = await service.ingest({
+        symbol: singleSymbol,
+        symbols: multipleSymbols,
+        exchange,
+        all: isAll,
+        from,
+        to,
+        years,
+        interval: currentInterval,
+        incremental: isIncremental,
+        dryRun: isDryRun,
+        onProgress: ({ symbol, stockIndex, totalStocks, currentRecords, totalRecords }) => {
+          if (currentRecords % 100 === 0 || currentRecords === totalRecords) {
+            process.stdout.write(
+              `\r  [${currentInterval}] [${stockIndex}/${totalStocks}] ${symbol}: Persisted ${currentRecords}/${totalRecords} candles...`
+            );
+          }
+        },
+      });
 
-    console.log('\n---------------------------------------------------------------');
-    console.log('📊 HISTORICAL INGESTION SUMMARY REPORT:');
-    console.log('---------------------------------------------------------------');
-    console.log(`- Final Status:         ${result.status === 'SUCCESS' ? '✅ SUCCESS' : result.status === 'PARTIAL' ? '⚠️ PARTIAL' : '❌ FAILED'}`);
-    console.log(`- Mode:                 ${result.mode}`);
-    console.log(`- Interval:             ${result.interval}`);
-    console.log(`- Date Range:           ${result.dateRange.from} to ${result.dateRange.to}`);
-    console.log(`- Stocks Processed:     ${result.stocksProcessed} / ${result.totalStocks}`);
-    console.log(`- Total Candles Fetched:${result.totalFetched.toLocaleString()}`);
-    console.log(`- Total Inserted:       ${result.totalInserted.toLocaleString()}`);
-    console.log(`- Total Updated:        ${result.totalUpdated.toLocaleString()}`);
-    console.log(`- Total Rejected:       ${result.totalRejected.toLocaleString()}`);
-    console.log(`- Total Duplicates:     ${result.totalDuplicates.toLocaleString()}`);
-    console.log(`- Expected Trading Days:${result.totalExpectedTradingDays.toLocaleString()}`);
-    console.log(`- Missing Trading Days: ${result.totalMissingTradingDays.toLocaleString()}`);
-    console.log(`- Overall Coverage:     ${result.overallCoveragePercentage}%`);
-    console.log(`- Execution Duration:   ${(result.durationMs / 1000).toFixed(2)} seconds`);
-    console.log('---------------------------------------------------------------');
-    console.log('Per-Stock Breakdown:');
-    for (const d of result.details) {
-      const statusIcon = d.status === 'SUCCESS' ? '✅' : d.status === 'PARTIAL' ? '⚠️' : '❌';
-      const upToDateTag = d.alreadyUpToDate ? ' (Up to date)' : '';
-      console.log(`  ${statusIcon} ${d.symbol.padEnd(10)}${upToDateTag} | Fetched: ${String(d.fetched).padStart(4)} | Ins: ${String(d.inserted).padStart(4)} | Upd: ${String(d.updated).padStart(4)} | Rej: ${String(d.rejected).padStart(2)} | Expected: ${String(d.expectedTradingDaysCount || 0).padStart(4)} | Missing: ${String(d.missingTradingDaysCount || 0).padStart(3)} | Coverage: ${(d.coveragePercentage || 100).toFixed(1)}% | Fresh: ${d.dataFreshness || 'N/A'}`);
-      if (d.error) {
-        console.log(`     Error: ${d.error}`);
+      if (result.status === 'FAILED') {
+        anyFailed = true;
       }
-      if (d.failedChunks && d.failedChunks.length > 0) {
-        for (const fc of d.failedChunks) {
-          console.log(`     Chunk Error [${fc.chunk?.from} to ${fc.chunk?.to}]: ${fc.error}`);
+
+      console.log('\n---------------------------------------------------------------');
+      console.log(`📊 HISTORICAL INGESTION SUMMARY REPORT (${result.interval}):`);
+      console.log('---------------------------------------------------------------');
+      console.log(`- Final Status:         ${result.status === 'SUCCESS' ? '✅ SUCCESS' : result.status === 'PARTIAL' ? '⚠️ PARTIAL' : '❌ FAILED'}`);
+      console.log(`- Mode:                 ${result.mode}`);
+      console.log(`- Interval:             ${result.interval}`);
+      console.log(`- Date Range:           ${result.dateRange.from} to ${result.dateRange.to}`);
+      console.log(`- Stocks Processed:     ${result.stocksProcessed} / ${result.totalStocks}`);
+      console.log(`- Total Candles Fetched:${result.totalFetched.toLocaleString()}`);
+      console.log(`- Total Inserted:       ${result.totalInserted.toLocaleString()}`);
+      console.log(`- Total Updated:        ${result.totalUpdated.toLocaleString()}`);
+      console.log(`- Total Rejected:       ${result.totalRejected.toLocaleString()}`);
+      console.log(`- Total Duplicates:     ${result.totalDuplicates.toLocaleString()}`);
+      console.log(`- Expected Periods:     ${result.totalExpectedTradingDays.toLocaleString()}`);
+      console.log(`- Missing Periods:      ${result.totalMissingTradingDays.toLocaleString()}`);
+      console.log(`- Overall Coverage:     ${result.overallCoveragePercentage}%`);
+      console.log(`- Execution Duration:   ${(result.durationMs / 1000).toFixed(2)} seconds`);
+      console.log('---------------------------------------------------------------');
+      console.log('Per-Stock Breakdown:');
+      for (const d of result.details) {
+        const statusIcon = d.status === 'SUCCESS' ? '✅' : d.status === 'PARTIAL' ? '⚠️' : '❌';
+        const upToDateTag = d.alreadyUpToDate ? ' (Up to date)' : '';
+        console.log(`  ${statusIcon} ${d.symbol.padEnd(10)}${upToDateTag} | Fetched: ${String(d.fetched).padStart(4)} | Ins: ${String(d.inserted).padStart(4)} | Upd: ${String(d.updated).padStart(4)} | Rej: ${String(d.rejected).padStart(2)} | Expected: ${String(d.expectedTradingDaysCount || 0).padStart(4)} | Missing: ${String(d.missingTradingDaysCount || 0).padStart(3)} | Coverage: ${(d.coveragePercentage || 100).toFixed(1)}% | Fresh: ${d.dataFreshness || 'N/A'}`);
+        if (d.error) {
+          console.log(`     Error: ${d.error}`);
         }
+        if (d.failedChunks && d.failedChunks.length > 0) {
+          for (const fc of d.failedChunks) {
+            console.log(`     Chunk Error [${fc.chunk?.from} to ${fc.chunk?.to}]: ${fc.error}`);
+          }
+        }
+      }
+      console.log('===============================================================');
+
+      const hasAuthError = result.details.some(
+        (d) => d.code === 'REAUTHORIZATION_REQUIRED' || d.error?.includes('REAUTHORIZATION_REQUIRED')
+      );
+      if (hasAuthError) {
+        console.log('\n⚠️ Authentication notice: Provider returned REAUTHORIZATION_REQUIRED for one or more instruments.');
+        console.log('   Re-authenticate at: http://localhost:5001/api/auth/upstox/start');
       }
     }
-    console.log('===============================================================');
 
-    const hasAuthError = result.details.some(
-      (d) => d.code === 'REAUTHORIZATION_REQUIRED' || d.error?.includes('REAUTHORIZATION_REQUIRED')
-    );
-    if (hasAuthError) {
-      console.log('\n⚠️ Authentication notice: Provider returned REAUTHORIZATION_REQUIRED for one or more instruments.');
-      console.log('   Re-authenticate at: http://localhost:5001/api/auth/upstox/start');
-    }
-
-    process.exit(result.status === 'FAILED' ? 1 : 0);
+    process.exit(anyFailed ? 1 : 0);
   } catch (err) {
     console.error('\n❌ Ingestion Failed:');
     console.error(`- Error Code: ${err.code || 'UNKNOWN_ERROR'}`);

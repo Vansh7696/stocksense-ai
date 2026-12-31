@@ -23,27 +23,27 @@ export function Card({
 }) {
   const paddingClass = paddings[padding] || paddings.md;
   const hoverClass = hoverable
-    ? 'hover:border-slate-700/80 hover:shadow-md hover:shadow-black/20 transition-all duration-200'
+    ? 'hover:border-slate-300 hover:shadow-md hover:shadow-slate-900/[0.06] transition-all duration-200'
     : '';
 
   return (
     <div
-      className={`bg-fintech-card border border-fintech-border rounded-xl text-slate-100 overflow-hidden relative ${hoverClass} ${className}`}
+      className={`bg-fintech-card border border-fintech-border rounded-xl text-slate-900 shadow-sm shadow-slate-900/[0.03] overflow-hidden relative ${hoverClass} ${className}`}
       {...props}
     >
       {(title || subtitle || action || Icon) && (
         <div
-          className={`flex items-start justify-between border-b border-fintech-border/70 px-4 py-3 sm:px-5 sm:py-3.5 gap-3 ${headerClassName}`}
+          className={`flex items-start justify-between border-b border-fintech-border px-4 py-3 sm:px-5 sm:py-3.5 gap-3 bg-slate-50/50 ${headerClassName}`}
         >
           <div className="flex items-start gap-2.5 min-w-0">
             {Icon && (
-              <div className="w-8 h-8 rounded-lg bg-fintech-surface border border-fintech-border flex items-center justify-center text-blue-400 shrink-0 mt-0.5">
+              <div className="w-8 h-8 rounded-lg bg-blue-50 border border-blue-200/80 flex items-center justify-center text-blue-600 shrink-0 mt-0.5">
                 <Icon className="w-4 h-4" />
               </div>
             )}
             <div className="min-w-0">
               {title && (
-                <h3 className="text-sm font-semibold text-white tracking-tight truncate">
+                <h3 className="text-sm font-semibold text-slate-900 tracking-tight truncate">
                   {title}
                 </h3>
               )}
@@ -61,7 +61,7 @@ export function Card({
       <div className={`${paddingClass} ${bodyClassName}`}>{children}</div>
 
       {footer && (
-        <div className="border-t border-fintech-border/60 bg-fintech-surface/30 px-4 py-2.5 sm:px-5 text-xs text-slate-400">
+        <div className="border-t border-fintech-border bg-slate-50/80 px-4 py-2.5 sm:px-5 text-xs text-slate-600">
           {footer}
         </div>
       )}

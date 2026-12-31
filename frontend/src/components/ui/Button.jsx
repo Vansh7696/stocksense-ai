@@ -3,17 +3,17 @@ import { Loader2 } from 'lucide-react';
 
 const variants = {
   primary:
-    'bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white shadow-sm shadow-blue-500/20 border border-blue-500/30',
+    'bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white shadow-sm shadow-blue-600/20 border border-blue-600',
   secondary:
-    'bg-fintech-surface hover:bg-slate-800 text-slate-200 border border-fintech-border hover:border-slate-700 active:bg-slate-700',
+    'bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 hover:border-slate-300 active:bg-slate-100 shadow-sm shadow-slate-900/[0.03]',
   outline:
-    'bg-transparent hover:bg-fintech-surface/80 text-slate-300 hover:text-white border border-fintech-border active:border-slate-600',
+    'bg-transparent hover:bg-slate-100 text-slate-700 hover:text-slate-900 border border-slate-300 active:border-slate-400',
   ghost:
-    'bg-transparent hover:bg-fintech-surface/60 text-slate-400 hover:text-slate-200 border border-transparent',
+    'bg-transparent hover:bg-slate-100 text-slate-600 hover:text-slate-900 border border-transparent',
   danger:
-    'bg-rose-600/15 hover:bg-rose-600/25 text-rose-400 border border-rose-500/30 active:bg-rose-600/35',
+    'bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 active:bg-rose-200/70',
   success:
-    'bg-emerald-600/15 hover:bg-emerald-600/25 text-emerald-400 border border-emerald-500/30 active:bg-emerald-600/35',
+    'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 active:bg-emerald-200/70',
 };
 
 const sizes = {
@@ -39,7 +39,7 @@ export const Button = React.forwardRef(function Button(
   ref
 ) {
   const baseClasses =
-    'inline-flex items-center justify-center font-sans tracking-tight transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-blue-500/40 disabled:opacity-50 disabled:pointer-events-none select-none';
+    'inline-flex items-center justify-center font-sans tracking-tight transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-blue-500/30 disabled:opacity-50 disabled:pointer-events-none select-none';
   const variantClasses = variants[variant] || variants.secondary;
   const sizeClasses = sizes[size] || sizes.sm;
 

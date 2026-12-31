@@ -124,13 +124,13 @@ export default function Header({ onOpenMobileNav, providerStatus, dataFreshness 
   const freshnessBadge = resolveMarketDataFreshnessBadge(dataFreshness);
 
   return (
-    <header className="h-16 border-b border-fintech-border bg-fintech-card/90 backdrop-blur-md px-3 sm:px-6 flex items-center justify-between gap-2 sticky top-0 z-30">
+    <header className="h-16 border-b border-slate-200 bg-white/95 backdrop-blur-md px-3 sm:px-6 flex items-center justify-between gap-2 sticky top-0 z-30">
       {/* Left: Mobile Nav Toggle & Market Session Status */}
       <div className="flex items-center gap-2 sm:gap-4 shrink-0">
         <button
           type="button"
           onClick={onOpenMobileNav}
-          className="lg:hidden p-2 rounded-lg text-slate-400 hover:text-white hover:bg-fintech-surface focus:outline-none"
+          className="lg:hidden p-2 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 focus:outline-none"
           aria-label="Open mobile navigation"
         >
           <Menu className="w-5 h-5" />
@@ -141,19 +141,19 @@ export default function Header({ onOpenMobileNav, providerStatus, dataFreshness 
           <div
             className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-mono border ${
               marketStatus.isOpen
-                ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
-                : 'bg-slate-800/80 text-slate-300 border-slate-700/60'
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                : 'bg-slate-100 text-slate-700 border-slate-200'
             }`}
             title={marketStatus.sublabel}
           >
             <span
               className={`w-1.5 h-1.5 rounded-full ${
-                marketStatus.isOpen ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'
+                marketStatus.isOpen ? 'bg-emerald-600 animate-pulse' : 'bg-slate-400'
               }`}
             />
             <span className="font-semibold">{marketStatus.label}</span>
-            <span className="hidden sm:inline text-slate-500">|</span>
-            <span className="hidden sm:inline text-slate-400">{marketStatus.timeString}</span>
+            <span className="hidden sm:inline text-slate-300">|</span>
+            <span className="hidden sm:inline text-slate-500">{marketStatus.timeString}</span>
           </div>
 
           {/* Upstox Auth & Market-Data Freshness Pills (Desktop) */}
@@ -198,18 +198,18 @@ export default function Header({ onOpenMobileNav, providerStatus, dataFreshness 
               }}
               onFocus={() => setIsSearchOpen(true)}
               placeholder="Search symbol / company..."
-              className="w-full bg-fintech-surface border border-fintech-border rounded-lg pl-8 pr-8 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500/70 focus:ring-1 focus:ring-blue-500/30 font-mono transition-all"
+              className="w-full bg-slate-50 border border-slate-200 rounded-lg pl-8 pr-8 py-1.5 text-xs text-slate-900 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15 font-mono transition-all"
             />
             {searchQuery ? (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             ) : (
-              <kbd className="hidden sm:inline-block absolute right-2.5 top-1/2 -translate-y-1/2 px-1.5 py-0.5 text-[10px] bg-fintech-card border border-fintech-border rounded text-slate-400 font-mono">
+              <kbd className="hidden sm:inline-block absolute right-2.5 top-1/2 -translate-y-1/2 px-1.5 py-0.5 text-[10px] bg-white border border-slate-200 rounded text-slate-500 font-mono">
                 ⌘K
               </kbd>
             )}
@@ -217,18 +217,18 @@ export default function Header({ onOpenMobileNav, providerStatus, dataFreshness 
 
           {/* Instant Search Results Dropdown */}
           {isSearchOpen && searchQuery.trim().length > 0 && (
-            <div className="absolute left-0 right-0 top-full mt-1.5 bg-fintech-card border border-fintech-border rounded-xl shadow-2xl shadow-black/60 overflow-hidden z-50 max-h-80 overflow-y-auto">
-              <div className="px-3 py-2 border-b border-fintech-border/60 flex items-center justify-between text-[11px] text-slate-400 font-mono">
+            <div className="absolute left-0 right-0 top-full mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl shadow-slate-900/10 overflow-hidden z-50 max-h-80 overflow-y-auto">
+              <div className="px-3 py-2 border-b border-slate-200 bg-slate-50 flex items-center justify-between text-[11px] text-slate-500 font-mono">
                 <span>EQUITY SEARCH RESULTS</span>
-                {isSearching && <Loader2 className="w-3 h-3 animate-spin text-blue-400" />}
+                {isSearching && <Loader2 className="w-3 h-3 animate-spin text-blue-600" />}
               </div>
 
               {searchResults.length === 0 && !isSearching ? (
-                <div className="p-4 text-center text-xs text-fintech-muted font-mono">
+                <div className="p-4 text-center text-xs text-slate-500 font-mono">
                   No matching equities for &quot;{searchQuery}&quot;
                 </div>
               ) : (
-                <div className="py-1 divide-y divide-fintech-border/30">
+                <div className="py-1 divide-y divide-slate-100">
                   {searchResults.map((item) => (
                     <button
                       key={item.id || item.symbol}
@@ -239,22 +239,22 @@ export default function Header({ onOpenMobileNav, providerStatus, dataFreshness 
                         const exCode = item.exchange?.code || item.exchange || 'NSE';
                         navigate(`/stocks/${encodeURIComponent(item.symbol)}?exchange=${exCode}`);
                       }}
-                      className="w-full px-3.5 py-2.5 flex items-center justify-between hover:bg-fintech-surface text-left transition-colors group"
+                      className="w-full px-3.5 py-2.5 flex items-center justify-between hover:bg-slate-50 text-left transition-colors group"
                     >
                       <div className="min-w-0 pr-2">
                         <div className="flex items-center gap-2">
-                          <span className="font-mono font-semibold text-xs text-white group-hover:text-blue-400 transition-colors">
+                          <span className="font-mono font-semibold text-xs text-slate-900 group-hover:text-blue-600 transition-colors">
                             {item.symbol}
                           </span>
-                          <span className="text-[10px] px-1 py-0.2 rounded bg-slate-800 text-slate-300 font-mono border border-slate-700">
+                          <span className="text-[10px] px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 font-mono border border-slate-200">
                             {item.exchange?.code || item.exchange || 'NSE'}
                           </span>
                         </div>
-                        <p className="text-[11px] text-slate-400 truncate mt-0.5">
+                        <p className="text-[11px] text-slate-500 truncate mt-0.5">
                           {item.companyName || item.name}
                         </p>
                       </div>
-                      <ExternalLink className="w-3.5 h-3.5 text-slate-500 group-hover:text-slate-300 shrink-0" />
+                      <ExternalLink className="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-600 shrink-0" />
                     </button>
                   ))}
                 </div>
@@ -264,12 +264,12 @@ export default function Header({ onOpenMobileNav, providerStatus, dataFreshness 
         </div>
 
         {/* User Profile / Auth Actions */}
-        <div className="flex items-center gap-1.5 sm:gap-2 pl-1.5 sm:pl-2 border-l border-fintech-border shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 pl-1.5 sm:pl-2 border-l border-slate-200 shrink-0">
           {isAuthenticated && (
             <Link
               to="/alerts"
               aria-label="Notification Center"
-              className="relative p-1.5 rounded-lg text-slate-300 hover:bg-fintech-surface hover:text-white transition-colors"
+              className="relative p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors"
               title="Alerts & Notification Center"
             >
               <Bell className="w-4 h-4" />
@@ -285,11 +285,11 @@ export default function Header({ onOpenMobileNav, providerStatus, dataFreshness 
               <button
                 type="button"
                 onClick={() => setIsUserMenuOpen((prev) => !prev)}
-                className="flex items-center gap-2 p-1 rounded-lg hover:bg-fintech-surface transition-colors"
+                className="flex items-center gap-2 p-1 rounded-lg hover:bg-slate-100 transition-colors"
                 aria-label="User account menu"
               >
                 <div
-                  className="w-8 h-8 rounded-lg bg-blue-600/20 border border-blue-500/30 flex items-center justify-center font-mono text-xs font-semibold text-blue-400"
+                  className="w-8 h-8 rounded-lg bg-blue-50 border border-blue-200 flex items-center justify-center font-mono text-xs font-semibold text-blue-700"
                   title={user?.email || 'User Account'}
                 >
                   {user?.fullName
@@ -301,21 +301,21 @@ export default function Header({ onOpenMobileNav, providerStatus, dataFreshness 
                         .slice(0, 2)
                     : 'SS'}
                 </div>
-                <ChevronDown className="w-3.5 h-3.5 text-slate-400 hidden sm:block" />
+                <ChevronDown className="w-3.5 h-3.5 text-slate-500 hidden sm:block" />
               </button>
 
               {isUserMenuOpen && (
-                <div className="absolute right-0 top-full mt-2 w-56 bg-fintech-card border border-fintech-border rounded-xl shadow-2xl shadow-black/80 py-2 z-50 divide-y divide-fintech-border/40 font-sans">
+                <div className="absolute right-0 top-full mt-2 w-56 bg-white border border-slate-200 rounded-xl shadow-xl shadow-slate-900/10 py-2 z-50 divide-y divide-slate-100 font-sans">
                   <div className="px-3.5 py-2">
-                    <p className="text-xs font-semibold text-white truncate">
+                    <p className="text-xs font-semibold text-slate-900 truncate">
                       {user?.fullName || 'Analyst'}
                     </p>
-                    <p className="text-[11px] text-slate-400 font-mono truncate">{user?.email}</p>
+                    <p className="text-[11px] text-slate-500 font-mono truncate">{user?.email}</p>
                     <div className="pt-1.5 flex items-center gap-1.5">
-                      <span className="text-[9px] px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300 font-mono border border-blue-500/30">
+                      <span className="text-[9px] px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 font-mono border border-blue-200">
                         {user?.role || 'USER'}
                       </span>
-                      <span className="text-[10px] text-emerald-400 font-mono">● Active Session</span>
+                      <span className="text-[10px] text-emerald-700 font-mono">● Active Session</span>
                     </div>
                   </div>
 
@@ -326,7 +326,7 @@ export default function Header({ onOpenMobileNav, providerStatus, dataFreshness 
                         setIsUserMenuOpen(false);
                         navigate('/watchlist');
                       }}
-                      className="w-full px-3.5 py-2 flex items-center gap-2.5 text-xs text-slate-300 hover:text-white hover:bg-fintech-surface transition-colors text-left"
+                      className="w-full px-3.5 py-2 flex items-center gap-2.5 text-xs text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors text-left"
                     >
                       <BookmarkCheck className="w-4 h-4 text-slate-400" />
                       <span>Persistent Watchlist</span>
@@ -337,7 +337,7 @@ export default function Header({ onOpenMobileNav, providerStatus, dataFreshness 
                         setIsUserMenuOpen(false);
                         navigate('/alerts');
                       }}
-                      className="w-full px-3.5 py-2 flex items-center gap-2.5 text-xs text-slate-300 hover:text-white hover:bg-fintech-surface transition-colors text-left"
+                      className="w-full px-3.5 py-2 flex items-center gap-2.5 text-xs text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors text-left"
                     >
                       <Bell className="w-4 h-4 text-slate-400" />
                       <span>Stock Price Alerts</span>
@@ -352,9 +352,9 @@ export default function Header({ onOpenMobileNav, providerStatus, dataFreshness 
                         await logout();
                         navigate('/');
                       }}
-                      className="w-full px-3.5 py-2 flex items-center gap-2.5 text-xs text-red-400 hover:text-red-300 hover:bg-red-500/10 transition-colors text-left"
+                      className="w-full px-3.5 py-2 flex items-center gap-2.5 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 transition-colors text-left"
                     >
-                      <LogOut className="w-4 h-4 text-red-400" />
+                      <LogOut className="w-4 h-4 text-rose-600" />
                       <span>Sign Out</span>
                     </button>
                   </div>
@@ -366,14 +366,14 @@ export default function Header({ onOpenMobileNav, providerStatus, dataFreshness 
               <button
                 type="button"
                 onClick={() => navigate('/login')}
-                className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-fintech-surface transition-colors font-mono"
+                className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors font-mono"
               >
                 Sign In
               </button>
               <button
                 type="button"
                 onClick={() => navigate('/register')}
-                className="hidden sm:inline-flex px-3 py-1.5 rounded-lg text-xs font-medium bg-blue-600 hover:bg-blue-500 text-white transition-colors shadow-sm shadow-blue-500/20 font-mono"
+                className="hidden sm:inline-flex px-3 py-1.5 rounded-lg text-xs font-medium bg-blue-600 hover:bg-blue-700 text-white transition-colors shadow-sm shadow-blue-600/20 font-mono"
               >
                 Register
               </button>

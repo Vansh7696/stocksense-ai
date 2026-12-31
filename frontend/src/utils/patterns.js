@@ -14,47 +14,47 @@ export function getStanceMeta(stance) {
     case 'STRONG_BULLISH':
       return {
         label: 'Strong Bullish',
-        color: 'text-emerald-400',
+        color: 'text-emerald-700',
         badgeVariant: 'success',
-        bg: 'bg-emerald-500/10 border-emerald-500/30',
-        dotColor: 'bg-emerald-400',
-        glow: 'shadow-emerald-500/10',
+        bg: 'bg-emerald-50 border-emerald-200',
+        dotColor: 'bg-emerald-600',
+        glow: 'shadow-emerald-600/10',
       };
     case 'BULLISH':
       return {
         label: 'Bullish',
-        color: 'text-emerald-300',
+        color: 'text-emerald-700',
         badgeVariant: 'success',
-        bg: 'bg-emerald-500/10 border-emerald-500/20',
-        dotColor: 'bg-emerald-400',
-        glow: 'shadow-emerald-500/10',
+        bg: 'bg-emerald-50 border-emerald-200',
+        dotColor: 'bg-emerald-600',
+        glow: 'shadow-emerald-600/10',
       };
     case 'STRONG_BEARISH':
       return {
         label: 'Strong Bearish',
-        color: 'text-rose-400',
+        color: 'text-rose-700',
         badgeVariant: 'danger',
-        bg: 'bg-rose-500/10 border-rose-500/30',
-        dotColor: 'bg-rose-400',
-        glow: 'shadow-rose-500/10',
+        bg: 'bg-rose-50 border-rose-200',
+        dotColor: 'bg-rose-600',
+        glow: 'shadow-rose-600/10',
       };
     case 'BEARISH':
       return {
         label: 'Bearish',
-        color: 'text-rose-300',
+        color: 'text-rose-700',
         badgeVariant: 'danger',
-        bg: 'bg-rose-500/10 border-rose-500/20',
-        dotColor: 'bg-rose-400',
-        glow: 'shadow-rose-500/10',
+        bg: 'bg-rose-50 border-rose-200',
+        dotColor: 'bg-rose-600',
+        glow: 'shadow-rose-600/10',
       };
     case 'NEUTRAL':
     default:
       return {
         label: 'Neutral / Range-Bound',
-        color: 'text-slate-300',
+        color: 'text-slate-700',
         badgeVariant: 'neutral',
-        bg: 'bg-slate-700/30 border-slate-600/30',
-        dotColor: 'bg-slate-400',
+        bg: 'bg-slate-100 border-slate-200',
+        dotColor: 'bg-slate-500',
         glow: 'shadow-slate-500/10',
       };
   }
@@ -107,21 +107,21 @@ export function getPatternTypeMeta(patternType) {
     case 'BULLISH':
       return {
         badgeVariant: 'success',
-        textColor: 'text-emerald-400',
-        badgeBg: 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30',
+        textColor: 'text-emerald-700',
+        badgeBg: 'bg-emerald-50 text-emerald-700 border-emerald-200',
       };
     case 'BEARISH':
       return {
         badgeVariant: 'danger',
-        textColor: 'text-rose-400',
-        badgeBg: 'bg-rose-500/10 text-rose-300 border-rose-500/30',
+        textColor: 'text-rose-700',
+        badgeBg: 'bg-rose-50 text-rose-700 border-rose-200',
       };
     case 'NEUTRAL':
     default:
       return {
         badgeVariant: 'neutral',
-        textColor: 'text-slate-300',
-        badgeBg: 'bg-slate-700/30 text-slate-300 border-slate-600/30',
+        textColor: 'text-slate-700',
+        badgeBg: 'bg-slate-100 text-slate-700 border-slate-200',
       };
   }
 }

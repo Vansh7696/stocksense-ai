@@ -5,6 +5,8 @@ import {
   processCandleSeriesData,
   formatCandleTimeIst,
   formatChartTickMarkIst,
+  normalizeChartInterval,
+  isIntradayChartInterval,
 } from '../../utils/chartCandles';
 
 /**
@@ -88,7 +90,8 @@ export default function CandlestickChart({
       chartRef.current = null;
     }
 
-    const isIntraday = interval && !['1D', '1W', '1M'].includes(interval);
+    const canonicalInterval = normalizeChartInterval(interval, '1D');
+    const isIntraday = isIntradayChartInterval(canonicalInterval);
 
     const chart = createChart(chartContainerRef.current, {
       width: chartContainerRef.current.clientWidth || 800,
@@ -97,32 +100,32 @@ export default function CandlestickChart({
         timeFormatter: (time) => formatCandleTimeIst(time, interval),
       },
       layout: {
-        background: { type: ColorType.Solid, color: '#090D16' },
-        textColor: '#94a3b8',
+        background: { type: ColorType.Solid, color: '#FFFFFF' },
+        textColor: '#64748B',
         fontSize: 11,
         fontFamily: "'JetBrains Mono', 'Fira Code', 'Roboto Mono', Menlo, monospace",
       },
       grid: {
-        vertLines: { color: 'rgba(30, 41, 59, 0.35)' },
-        horzLines: { color: 'rgba(30, 41, 59, 0.35)' },
+        vertLines: { color: '#F1F5F9' },
+        horzLines: { color: '#F1F5F9' },
       },
       crosshair: {
         mode: CrosshairMode.Normal,
         vertLine: {
-          color: '#3b82f6',
+          color: '#2563EB',
           width: 1,
           style: 2, // Dashed
-          labelBackgroundColor: '#1e293b',
+          labelBackgroundColor: '#1E293B',
         },
         horzLine: {
-          color: '#3b82f6',
+          color: '#2563EB',
           width: 1,
           style: 2, // Dashed
-          labelBackgroundColor: '#1e293b',
+          labelBackgroundColor: '#1E293B',
         },
       },
       rightPriceScale: {
-        borderColor: '#1e293b',
+        borderColor: '#E2E8F0',
         visible: true,
         scaleMargins: {
           top: 0.08,
@@ -130,7 +133,7 @@ export default function CandlestickChart({
         },
       },
       timeScale: {
-        borderColor: '#1e293b',
+        borderColor: '#E2E8F0',
         timeVisible: isIntraday,
         secondsVisible: false,
         tickMarkFormatter: (time, tickMarkType, locale) =>
@@ -140,11 +143,11 @@ export default function CandlestickChart({
 
     // Candlestick Series
     const candleSeries = chart.addCandlestickSeries({
-      upColor: '#10b981',
-      downColor: '#ef4444',
+      upColor: '#16A34A',
+      downColor: '#DC2626',
       borderVisible: false,
-      wickUpColor: '#10b981',
-      wickDownColor: '#ef4444',
+      wickUpColor: '#16A34A',
+      wickDownColor: '#DC2626',
     });
 
     // Volume Histogram Series (bottom overlay)
@@ -166,12 +169,12 @@ export default function CandlestickChart({
     candleSeriesRef.current = candleSeries;
     volumeSeriesRef.current = volumeSeries;
     overlaySeriesRefs.current = {
-      sma20: chart.addLineSeries({ color: '#f59e0b', lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false, visible: false }),
-      sma50: chart.addLineSeries({ color: '#38bdf8', lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false, visible: false }),
-      sma200: chart.addLineSeries({ color: '#a855f7', lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false, visible: false }),
-      ema12: chart.addLineSeries({ color: '#10b981', lineWidth: 1.25, lineStyle: 2, priceLineVisible: false, lastValueVisible: false, visible: false }),
-      bbUpper: chart.addLineSeries({ color: 'rgba(99, 102, 241, 0.75)', lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false, visible: false }),
-      bbLower: chart.addLineSeries({ color: 'rgba(99, 102, 241, 0.75)', lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false, visible: false }),
+      sma20: chart.addLineSeries({ color: '#D97706', lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false, visible: false }),
+      sma50: chart.addLineSeries({ color: '#0284C7', lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false, visible: false }),
+      sma200: chart.addLineSeries({ color: '#7C3AED', lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false, visible: false }),
+      ema12: chart.addLineSeries({ color: '#16A34A', lineWidth: 1.25, lineStyle: 2, priceLineVisible: false, lastValueVisible: false, visible: false }),
+      bbUpper: chart.addLineSeries({ color: 'rgba(79, 70, 229, 0.75)', lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false, visible: false }),
+      bbLower: chart.addLineSeries({ color: 'rgba(79, 70, 229, 0.75)', lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false, visible: false }),
     };
 
     // Crosshair movement handler for interactive legend
@@ -295,46 +298,46 @@ export default function CandlestickChart({
   const isBullish = legendData ? legendData.close >= legendData.open : true;
 
   return (
-    <div className="relative w-full rounded-xl bg-fintech-surface/70 border border-fintech-border/70 overflow-hidden shadow-2xl">
+    <div className="relative w-full rounded-xl bg-white border border-slate-200 overflow-hidden shadow-sm shadow-slate-900/[0.04]">
       {/* Interactive OHLCV Legend Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 bg-fintech-surface/90 border-b border-fintech-border/60 text-xs font-mono">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 bg-slate-50/90 border-b border-slate-200 text-xs font-mono">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <div className="flex items-center gap-1.5 font-bold text-slate-200">
+          <div className="flex items-center gap-1.5 font-bold text-slate-900">
             <span>{symbol || 'STOCK'}</span>
-            <span className="text-[10px] text-slate-400 font-normal">({exchange})</span>
-            <span className="text-[10px] text-blue-400 font-semibold px-1.5 py-0.5 rounded bg-blue-500/10 border border-blue-500/20">
+            <span className="text-[10px] text-slate-500 font-normal">({exchange})</span>
+            <span className="text-[10px] text-blue-700 font-semibold px-1.5 py-0.5 rounded bg-blue-50 border border-blue-200">
               {interval}
             </span>
           </div>
 
           {legendData && (
             <>
-              <div className="text-slate-400 text-[11px]">
+              <div className="text-slate-500 text-[11px]">
                 {formatCandleTimeIst(legendData.time, interval)}
               </div>
 
               <div className="flex items-center gap-3">
                 <div>
-                  <span className="text-slate-500 text-[10px] mr-1">O</span>
-                  <span className="text-slate-200">{formatCurrency(legendData.open)}</span>
+                  <span className="text-slate-400 text-[10px] mr-1">O</span>
+                  <span className="text-slate-900 font-medium">{formatCurrency(legendData.open)}</span>
                 </div>
                 <div>
-                  <span className="text-slate-500 text-[10px] mr-1">H</span>
-                  <span className="text-slate-200">{formatCurrency(legendData.high)}</span>
+                  <span className="text-slate-400 text-[10px] mr-1">H</span>
+                  <span className="text-slate-900 font-medium">{formatCurrency(legendData.high)}</span>
                 </div>
                 <div>
-                  <span className="text-slate-500 text-[10px] mr-1">L</span>
-                  <span className="text-slate-200">{formatCurrency(legendData.low)}</span>
+                  <span className="text-slate-400 text-[10px] mr-1">L</span>
+                  <span className="text-slate-900 font-medium">{formatCurrency(legendData.low)}</span>
                 </div>
                 <div>
-                  <span className="text-slate-500 text-[10px] mr-1">C</span>
-                  <span className={isBullish ? 'text-emerald-400 font-semibold' : 'text-rose-400 font-semibold'}>
+                  <span className="text-slate-400 text-[10px] mr-1">C</span>
+                  <span className={isBullish ? 'text-emerald-600 font-semibold' : 'text-rose-600 font-semibold'}>
                     {formatCurrency(legendData.close)}
                   </span>
                 </div>
                 <div>
-                  <span className="text-slate-500 text-[10px] mr-1">CHG</span>
-                  <span className={isBullish ? 'text-emerald-400 font-semibold' : 'text-rose-400 font-semibold'}>
+                  <span className="text-slate-400 text-[10px] mr-1">CHG</span>
+                  <span className={isBullish ? 'text-emerald-600 font-semibold' : 'text-rose-600 font-semibold'}>
                     {legendData.change >= 0 ? '+' : ''}
                     {legendData.change.toFixed(2)} ({legendData.changePercent >= 0 ? '+' : ''}
                     {legendData.changePercent.toFixed(2)}%)
@@ -342,8 +345,8 @@ export default function CandlestickChart({
                 </div>
                 {legendData.volume > 0 && (
                   <div>
-                    <span className="text-slate-500 text-[10px] mr-1">VOL</span>
-                    <span className="text-slate-300">{formatVolume(legendData.volume)}</span>
+                    <span className="text-slate-400 text-[10px] mr-1">VOL</span>
+                    <span className="text-slate-700 font-medium">{formatVolume(legendData.volume)}</span>
                   </div>
                 )}
               </div>
@@ -355,11 +358,11 @@ export default function CandlestickChart({
           {overlayData && (
             <div className="flex items-center gap-1">
               {[
-                { key: 'sma20', label: 'SMA20', color: 'text-amber-300 border-amber-500/40 bg-amber-500/15' },
-                { key: 'sma50', label: 'SMA50', color: 'text-sky-300 border-sky-500/40 bg-sky-500/15' },
-                { key: 'sma200', label: 'SMA200', color: 'text-purple-300 border-purple-500/40 bg-purple-500/15' },
-                { key: 'ema12', label: 'EMA12', color: 'text-emerald-300 border-emerald-500/40 bg-emerald-500/15' },
-                { key: 'bbands', label: 'BB(20)', color: 'text-indigo-300 border-indigo-500/40 bg-indigo-500/15' },
+                { key: 'sma20', label: 'SMA20', color: 'text-amber-700 border-amber-300 bg-amber-50' },
+                { key: 'sma50', label: 'SMA50', color: 'text-sky-700 border-sky-300 bg-sky-50' },
+                { key: 'sma200', label: 'SMA200', color: 'text-purple-700 border-purple-300 bg-purple-50' },
+                { key: 'ema12', label: 'EMA12', color: 'text-emerald-700 border-emerald-300 bg-emerald-50' },
+                { key: 'bbands', label: 'BB(20)', color: 'text-indigo-700 border-indigo-300 bg-indigo-50' },
               ].map((ov) => (
                 <button
                   key={ov.key}
@@ -368,7 +371,7 @@ export default function CandlestickChart({
                   className={`px-2 py-0.5 rounded text-[10px] font-mono border transition-colors ${
                     activeOverlays[ov.key]
                       ? ov.color
-                      : 'text-slate-500 border-slate-700/60 hover:text-slate-300'
+                      : 'text-slate-500 border-slate-200 bg-white hover:text-slate-800 hover:bg-slate-100'
                   }`}
                 >
                   {ov.label}
@@ -377,7 +380,7 @@ export default function CandlestickChart({
             </div>
           )}
           <div className="text-[10px] text-slate-500 hidden sm:flex items-center gap-1.5 ml-2">
-            <span className="w-2 h-2 rounded-full bg-emerald-500/80 inline-block" />
+            <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" />
             <span>Historical OHLCV</span>
           </div>
         </div>
@@ -387,39 +390,39 @@ export default function CandlestickChart({
       <div
         ref={chartContainerRef}
         style={{ height: `${height}px` }}
-        className="w-full relative transition-opacity duration-200"
+        className="w-full relative transition-opacity duration-200 bg-white"
       >
         {/* Loading Overlay */}
         {loading && (
-          <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-fintech-bg/75 backdrop-blur-xs">
-            <Loader2 className="w-8 h-8 text-blue-500 animate-spin mb-2" />
-            <span className="text-xs font-mono text-slate-300">Fetching historical {interval} candles...</span>
+          <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-white/80 backdrop-blur-xs">
+            <Loader2 className="w-8 h-8 text-blue-600 animate-spin mb-2" />
+            <span className="text-xs font-mono text-slate-600">Fetching historical {interval} candles...</span>
           </div>
         )}
 
         {/* Empty Data State Overlay */}
         {!loading && !hasCandles && (
-          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center p-6 text-center bg-fintech-surface/95">
-            <div className="p-3.5 rounded-2xl bg-slate-800/60 border border-slate-700/50 mb-3 text-slate-400">
+          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center p-6 text-center bg-slate-50/95">
+            <div className="p-3.5 rounded-2xl bg-white border border-slate-200 shadow-xs mb-3 text-slate-400">
               <BarChart3 className="w-9 h-9" />
             </div>
-            <h4 className="text-sm font-semibold text-white mb-1">
+            <h4 className="text-sm font-semibold text-slate-900 mb-1">
               No Historical Candle Data Available
             </h4>
-            <p className="text-xs text-slate-400 max-w-md mb-4 leading-relaxed">
-              Historical OHLCV candles for interval <span className="font-mono text-blue-400 font-semibold">{interval}</span> have not been ingested into the database yet for <span className="font-mono text-slate-200 font-semibold">{symbol || 'this stock'}</span>.
+            <p className="text-xs text-slate-600 max-w-md mb-4 leading-relaxed">
+              Historical OHLCV candles for interval <span className="font-mono text-blue-600 font-semibold">{interval}</span> have not been ingested into the database yet for <span className="font-mono text-slate-900 font-semibold">{symbol || 'this stock'}</span>.
             </p>
             {alternateListing ? (
-              <div className="w-full max-w-md p-4 rounded-xl bg-blue-950/40 border border-blue-500/40 text-left space-y-3 shadow-lg">
+              <div className="w-full max-w-md p-4 rounded-xl bg-blue-50 border border-blue-200 text-left space-y-3 shadow-sm">
                 <div className="flex items-start gap-3">
-                  <div className="p-2 rounded-lg bg-blue-500/20 text-blue-400 shrink-0 mt-0.5 border border-blue-500/30">
+                  <div className="p-2 rounded-lg bg-white text-blue-600 shrink-0 mt-0.5 border border-blue-200">
                     <TrendingUp className="w-4 h-4" />
                   </div>
                   <div className="space-y-1">
-                    <div className="text-xs font-semibold text-white">
+                    <div className="text-xs font-semibold text-slate-900">
                       Historical candles are not yet available for this {exchange} listing.
                     </div>
-                    <div className="text-[11px] text-slate-300 leading-relaxed">
+                    <div className="text-[11px] text-slate-600 leading-relaxed">
                       Verified historical data is available for the {alternateListing.exchange} listing of the same company.
                     </div>
                   </div>
@@ -428,7 +431,7 @@ export default function CandlestickChart({
                   <button
                     type="button"
                     onClick={() => onNavigateAlternate(alternateListing)}
-                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-mono text-xs font-medium transition-all shadow-md shadow-blue-600/30 cursor-pointer"
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-mono text-xs font-medium transition-all shadow-sm cursor-pointer"
                   >
                     <span>View {alternateListing.symbol} on {alternateListing.exchange}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
@@ -436,9 +439,11 @@ export default function CandlestickChart({
                 )}
               </div>
             ) : (
-              <div className="flex items-center gap-2 p-2.5 rounded-lg bg-blue-500/10 border border-blue-500/20 text-[11px] text-blue-300 max-w-md text-left font-mono">
-                <Info className="w-4 h-4 shrink-0 text-blue-400" />
-                <span>Run the ingestion pipeline (<code className="text-white">npm run ingest:historical -- --all</code>) or choose another interval.</span>
+              <div className="flex items-center gap-2 p-2.5 rounded-lg bg-blue-50 border border-blue-200 text-[11px] text-blue-700 max-w-md text-left font-mono">
+                <Info className="w-4 h-4 shrink-0 text-blue-600" />
+                <span>
+                  Run <code className="text-slate-900 font-semibold">npm run ingest:historical -- --all --interval={normalizeChartInterval(interval, '1D')}</code> (or <code className="text-slate-900 font-semibold">--all-timeframes</code>) or choose another interval.
+                </span>
               </div>
             )}
           </div>
@@ -446,9 +451,9 @@ export default function CandlestickChart({
       </div>
 
       {/* Footer Info Strip */}
-      <div className="px-4 py-2 bg-fintech-surface/80 border-t border-fintech-border/40 flex flex-wrap items-center justify-between text-[11px] font-mono text-slate-400">
+      <div className="px-4 py-2 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between text-[11px] font-mono text-slate-500">
         <div>
-          Volume Histogram: <span className="text-emerald-400">Green (Buying)</span> / <span className="text-rose-400">Red (Selling)</span>
+          Volume Histogram: <span className="text-emerald-600 font-medium">Green (Buying)</span> / <span className="text-rose-600 font-medium">Red (Selling)</span>
         </div>
         <div className="text-[10px] text-slate-500">
           Source: Verified Upstox V3 Market Data • Fixed Scale

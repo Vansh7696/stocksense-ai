@@ -9,17 +9,18 @@ export default {
     extend: {
       colors: {
         fintech: {
-          dark: '#0a0e17',
-          card: '#111827',
-          surface: '#151d30',
-          border: '#1f293d',
-          muted: '#8e9bb0',
-          accent: '#2563eb',
-          cyan: '#06b6d4',
-          bullish: '#10b981', // Green for gains
-          bearish: '#ef4444', // Red for losses
-          hold: '#f59e0b',    // Neutral amber for hold
-          hover: '#1e293b'
+          dark: '#F7F9FC',
+          bg: '#F7F9FC',
+          card: '#FFFFFF',
+          surface: '#F1F5F9',
+          border: '#E2E8F0',
+          muted: '#64748B',
+          accent: '#2563EB',
+          cyan: '#0891B2',
+          bullish: '#16A34A',
+          bearish: '#DC2626',
+          hold: '#D97706',
+          hover: '#E2E8F0',
         }
       },
       fontFamily: {

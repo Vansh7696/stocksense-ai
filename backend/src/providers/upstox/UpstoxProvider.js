@@ -14,6 +14,10 @@ import marketDataValidatorService from '../../services/marketDataValidator.servi
 import tokenService from '../../services/token.service.js';
 import { config } from '../../config/index.js';
 import { AppError } from '../../middleware/errorHandler.js';
+import {
+  resolveCanonicalIntervalOrThrow,
+  isIntradayInterval,
+} from '../../utils/intervals.js';
 
 export class UpstoxProvider extends MarketDataProvider {
   constructor({
@@ -104,7 +108,11 @@ export class UpstoxProvider extends MarketDataProvider {
       throw new AppError('Instrument key is required for historical candle retrieval', 400, 'MISSING_INSTRUMENT_KEY');
     }
 
-    const mapping = INTERVAL_TO_V3_MAP[interval] || INTERVAL_TO_V3_MAP['1D'];
+    const canonicalInterval = resolveCanonicalIntervalOrThrow(interval);
+    const mapping = INTERVAL_TO_V3_MAP[canonicalInterval];
+    if (!mapping) {
+      throw new AppError(`Unsupported historical interval "${interval}"`, 400, 'INVALID_INTERVAL');
+    }
     const { unit, interval: v3Interval, maxSpanDays } = mapping;
 
     const toDate = to || new Date().toISOString().split('T')[0];
@@ -154,7 +162,7 @@ export class UpstoxProvider extends MarketDataProvider {
       failedChunks,
       dataFreshness: 'LIVE',
       source: 'UPSTOX_V3',
-      interval,
+      interval: canonicalInterval,
       unit,
       instrumentKey,
     };
@@ -172,7 +180,19 @@ export class UpstoxProvider extends MarketDataProvider {
       throw new AppError('Instrument key is required for intraday candle retrieval', 400, 'MISSING_INSTRUMENT_KEY');
     }
 
-    const mapping = INTERVAL_TO_V3_MAP[interval] || INTERVAL_TO_V3_MAP['1m'];
+    const canonicalInterval = resolveCanonicalIntervalOrThrow(interval);
+    if (!isIntradayInterval(canonicalInterval)) {
+      throw new AppError(
+        `Invalid intraday interval "${interval}". Allowed intraday intervals: 1m, 5m, 15m, 30m, 1h`,
+        400,
+        'INVALID_INTERVAL'
+      );
+    }
+
+    const mapping = INTERVAL_TO_V3_MAP[canonicalInterval];
+    if (!mapping) {
+      throw new AppError(`Unsupported intraday interval "${interval}"`, 400, 'INVALID_INTERVAL');
+    }
     const { unit, interval: v3Interval } = mapping;
     const encodedKey = encodeInstrumentKey(instrumentKey);
 
@@ -189,7 +209,7 @@ export class UpstoxProvider extends MarketDataProvider {
       status: 'SUCCESS',
       dataFreshness: 'LIVE',
       source: 'UPSTOX_V3',
-      interval,
+      interval: canonicalInterval,
       unit,
       instrumentKey,
     };

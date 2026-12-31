@@ -344,7 +344,7 @@ test.describe('StockSense AI — Master E2E Browser Test Suite (Milestone 6D.3)'
     const input = page.locator('textarea[aria-label="Research question input"]');
     await input.fill('Explain recent catalysts and risk factors');
     await page.click('button[aria-label="Send research question"]');
-    await expect(page.locator('text=Explain recent catalysts and risk factors')).toBeVisible();
+    await expect(page.getByText('Explain recent catalysts and risk factors', { exact: true })).toBeVisible();
 
     // Click inline [N1] citation marker to open & highlight citation card
     await page.locator('button[title="Inspect evidence [N1]"]').first().click();
@@ -363,5 +363,227 @@ test.describe('StockSense AI — Master E2E Browser Test Suite (Milestone 6D.3)'
 
     await page.goto('/assistant');
     await expect(page).toHaveURL(/\/login/);
+  });
+
+  // 28. Phase 4 M5: Portfolio Management, Analytics & Honest <20D Risk Gate
+  test('28. Renders Portfolio holdings, switches to Analytics & Risk tabs with explicit <20D disclosure', async ({ page }) => {
+    await page.goto('/portfolio');
+    await expect(page.locator('h1:has-text("Portfolio & Risk Analytics")')).toBeVisible();
+    await expect(page.locator('main').getByText('RELIANCE').first()).toBeVisible();
+    await expect(page.locator('text=MANUAL PORTFOLIO').first()).toBeVisible();
+
+    await page.click('button:has-text("Performance Analytics")');
+    await expect(page.locator('text=Historical Portfolio Valuation Curve')).toBeVisible();
+
+    await page.click('button:has-text("Risk Analytics")');
+    await expect(page.locator('text=Sector Exposure Breakdown')).toBeVisible();
+    await expect(page.locator('text=At least 20 complete trading days')).toBeVisible();
+  });
+
+  // 29. Phase 4 M5: Paper Trading Simulated Execution & Auditable Ledger
+  test('29. Executes simulated 1D paper BUY order and reflects updated cash & ledger history', async ({ page }) => {
+    await page.goto('/paper-trading');
+    await expect(page.locator('h1:has-text("Virtual Paper Trading Desk")')).toBeVisible();
+    await expect(page.locator('text=SIMULATED 1D EOD CLOSE ONLY')).toBeVisible();
+
+    await page.fill('#paper-symbol-input', 'RELIANCE');
+    await page.fill('#paper-qty-input', '5');
+    await page.click('button:has-text("Execute Simulated BUY")');
+
+    await expect(page.locator('text=Simulated BUY 5 RELIANCE')).toBeVisible();
+    await page.click('button:has-text("Virtual Cash Ledger")');
+    await expect(page.getByRole('cell', { name: 'Simulated BUY 5 RELIANCE @ ₹2,450.00' })).toBeVisible();
+  });
+
+  // 30. Phase 4 M5: Quick Paper Order Modal directly from Stock Detail page
+  test('30. Opens Quick Paper Trade modal from Stock Detail and submits simulated order', async ({ page }) => {
+    await page.goto('/stocks/RELIANCE?exchange=NSE');
+    const paperBtn = page.getByTestId('stock-paper-trade-btn');
+    await expect(paperBtn).toBeVisible();
+    await paperBtn.click();
+
+    await expect(page.locator('text=Simulate Paper Order — RELIANCE')).toBeVisible();
+    await page.fill('#quick-paper-qty', '2');
+    await page.click('button:has-text("Submit Simulated BUY")');
+    await expect(page.locator('text=Simulated BUY Executed')).toBeVisible();
+  });
+
+  // 31. Phase 4 Security: Unauthenticated visitors redirected from /portfolio and /paper-trading to /login
+  test('31. Redirects unauthenticated visitors from /portfolio and /paper-trading to /login', async ({ page }) => {
+    await page.route('**/api/auth/me', async (route) => {
+      await route.fulfill({
+        status: 401,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: false, error: { message: 'Authentication required' } }),
+      });
+    });
+
+    await page.goto('/portfolio');
+    await expect(page).toHaveURL(/\/login/);
+
+    await page.goto('/paper-trading');
+    await expect(page).toHaveURL(/\/login/);
+  });
+
+  // 32. Phase 4 Bug Fix: Portfolio stock autocomplete uses data.results with loading, empty, error & selection states
+  test('32. Portfolio autocomplete handles loading, empty, error, and data.results selection', async ({ page }) => {
+    await page.route('**/api/stocks/search*', async (route) => {
+      const url = new URL(route.request().url());
+      const q = (url.searchParams.get('q') || '').toUpperCase();
+      if (q === 'WAIT') {
+        await new Promise((r) => setTimeout(r, 250));
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ success: true, data: { query: 'WAIT', totalMatches: 0, results: [] } }),
+        });
+        return;
+      }
+      if (q === 'ERR') {
+        await route.fulfill({
+          status: 500,
+          contentType: 'application/json',
+          body: JSON.stringify({ success: false, error: { message: 'Search service unavailable' } }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          data: {
+            query: q,
+            totalMatches: 1,
+            results: [
+              {
+                id: '01931853-9bb6-74b0-a5fc-1b774b789001',
+                symbol: 'RELIANCE',
+                companyName: 'Reliance Industries Limited',
+                exchange: { code: 'NSE', name: 'National Stock Exchange of India' },
+              },
+            ],
+          },
+        }),
+      });
+    });
+
+    await page.goto('/portfolio');
+    const input = page.locator('#manual-symbol-input');
+    const dropdown = page.getByTestId('manual-stock-suggestions');
+
+    await input.fill('WAIT');
+    await expect(dropdown).toBeVisible();
+    await expect(dropdown).toContainText('Searching stocks...');
+    await expect(dropdown).toContainText('No matching stocks found.');
+
+    await input.fill('ERR');
+    await expect(dropdown).toBeVisible();
+
+    await input.fill('REL');
+    await expect(dropdown).toContainText('RELIANCE');
+    await expect(dropdown).toContainText('NSE');
+    await expect(dropdown).toContainText('Reliance Industries Limited');
+
+    await dropdown.locator('button').first().click();
+    await expect(input).toHaveValue('RELIANCE');
+    await expect(dropdown).toBeHidden();
+  });
+
+  // 33. Phase 4 Bug Fix: Paper trading autocomplete uses data.results, loads 1D indicative preview & separates preview from execution
+  test('33. Paper trading autocomplete renders data.results, fetches indicative 1D close, and preserves execution price separation', async ({ page }) => {
+    const priceCalls = [];
+
+    await page.route('**/api/stocks/search*', async (route) => {
+      const url = new URL(route.request().url());
+      const q = (url.searchParams.get('q') || '').toUpperCase();
+      if (q === 'NONE') {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ success: true, data: { query: 'NONE', totalMatches: 0, results: [] } }),
+        });
+        return;
+      }
+      if (q === 'ERR') {
+        await route.fulfill({
+          status: 500,
+          contentType: 'application/json',
+          body: JSON.stringify({ success: false, error: { message: 'Search failed' } }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          data: {
+            query: q,
+            totalMatches: 1,
+            results: [
+              {
+                id: 'tcs-uuid-001',
+                symbol: 'TCS',
+                companyName: 'Tata Consultancy Services Limited',
+                exchange: { code: 'NSE', name: 'National Stock Exchange of India' },
+              },
+            ],
+          },
+        }),
+      });
+    });
+
+    await page.route('**/api/stocks/*/prices*', async (route) => {
+      priceCalls.push(route.request().url());
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          data: {
+            candles: [{ timestamp: '2026-12-30T00:00:00.000Z', close: 3890.5 }],
+          },
+        }),
+      });
+    });
+
+    await page.goto('/paper-trading');
+    const symbolInput = page.locator('#paper-symbol-input');
+    const dropdown = page.getByTestId('paper-stock-suggestions');
+
+    await symbolInput.fill('NONE');
+    await expect(dropdown).toBeVisible();
+    await expect(dropdown).toContainText('No matching stocks found.');
+
+    await symbolInput.fill('ERR');
+    await expect(dropdown).toBeVisible();
+
+    await symbolInput.fill('TCS');
+    await expect(dropdown).toContainText('TCS');
+    await expect(dropdown).toContainText('NSE');
+    await expect(dropdown).toContainText('Tata Consultancy Services Limited');
+
+    await dropdown.locator('button').first().click();
+    await expect(symbolInput).toHaveValue('TCS');
+    await expect(dropdown).toBeHidden();
+
+    expect(priceCalls.length).toBeGreaterThanOrEqual(1);
+    const lastPriceUrl = new URL(priceCalls[priceCalls.length - 1]);
+    expect(lastPriceUrl.searchParams.get('interval')).toBe('1D');
+    expect(lastPriceUrl.searchParams.get('limit')).toBe('1');
+    expect(lastPriceUrl.searchParams.get('latest')).toBe('true');
+
+    const preview = page.getByTestId('paper-price-preview');
+    await expect(preview).toBeVisible();
+    await expect(preview).toContainText('INDICATIVE 1D CLOSE');
+    await expect(preview).toContainText('3,890.50');
+
+    await page.fill('#paper-qty-input', '2');
+    const estimate = page.getByTestId('paper-order-estimate');
+    await expect(estimate).toBeVisible();
+    await expect(estimate).toContainText('Estimated Order Value (Indicative)');
+    await expect(estimate).toContainText('7,781.00');
+    await expect(estimate).toContainText('Pre-trade estimate from latest stored 1D close; final execution price is settled server-side.');
   });
 });

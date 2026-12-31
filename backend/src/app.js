@@ -20,6 +20,8 @@ import backtestRoutes from './routes/backtest.routes.js';
 import newsRoutes from './routes/news.routes.js';
 import monitoringRoutes from './routes/monitoring.routes.js';
 import assistantRoutes from './routes/assistant.routes.js';
+import portfolioRoutes from './routes/portfolio.routes.js';
+import paperTradingRoutes from './routes/paperTrading.routes.js';
 import { errorHandler, AppError } from './middleware/errorHandler.js';
 import { getWhitelistedOrigins } from './middleware/csrf.js';
 import { bigIntJsonReplacer } from './utils/json.js';
@@ -106,6 +108,12 @@ app.use('/api/monitoring', monitoringRoutes);
 
 // AI Financial Research Assistant endpoints (protected by requireAuth)
 app.use('/api/assistant', assistantRoutes);
+
+// Phase 4 Milestone 1: Portfolio Management endpoints (protected by requireAuth)
+app.use('/api/portfolios', portfolioRoutes);
+
+// Phase 4 Milestone 2: Paper Trading Engine endpoints (protected by requireAuth)
+app.use('/api/paper-trading', paperTradingRoutes);
 
 // Root route
 app.get('/', (req, res) => {

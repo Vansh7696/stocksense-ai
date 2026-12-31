@@ -287,14 +287,14 @@ export default function SettingsPage() {
       {/* Page Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-xl bg-blue-500/10 border border-blue-500/30 text-blue-400">
+          <div className="p-2.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-600">
             <SettingsIcon className="w-6 h-6" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold text-white tracking-tight">
+            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
               Platform Settings & Integrations
             </h1>
-            <p className="text-sm text-fintech-muted">
+            <p className="text-sm text-slate-500">
               Manage Upstox V3 broker credentials, active authentication sessions, and system diagnostics.
             </p>
           </div>
@@ -319,25 +319,25 @@ export default function SettingsPage() {
         <div
           className={`p-4 rounded-xl border flex items-start gap-3 text-sm ${
             banner.type === 'success'
-              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-              : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              : 'bg-rose-50 border-rose-200 text-rose-800'
           }`}
         >
           {banner.type === 'success' ? (
-            <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5" />
+            <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-emerald-600" />
           ) : (
-            <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
+            <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5 text-rose-600" />
           )}
           <span>{banner.message}</span>
         </div>
       )}
 
       {/* Account & Role Overview */}
-      <Card className="p-5 bg-fintech-card border border-fintech-border space-y-3">
+      <Card className="p-5 bg-white border border-slate-200 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <Shield className="w-5 h-5 text-blue-400" />
-            <h2 className="text-base font-semibold text-white">Authenticated Account</h2>
+            <Shield className="w-5 h-5 text-blue-600" />
+            <h2 className="text-base font-semibold text-slate-900">Authenticated Account</h2>
           </div>
           <Badge variant={isAdmin ? 'bullish' : 'neutral'} size="sm" mono>
             ROLE: {String(user?.role || 'USER').toUpperCase()}
@@ -345,29 +345,29 @@ export default function SettingsPage() {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-1 text-sm">
-          <div className="p-3 rounded-lg bg-slate-900/60 border border-fintech-border/70">
-            <span className="text-xs font-mono text-slate-400 block">FULL NAME</span>
-            <span className="text-slate-100 font-medium">{user?.fullName || 'N/A'}</span>
+          <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+            <span className="text-xs font-mono text-slate-500 block">FULL NAME</span>
+            <span className="text-slate-900 font-medium">{user?.fullName || 'N/A'}</span>
           </div>
-          <div className="p-3 rounded-lg bg-slate-900/60 border border-fintech-border/70">
-            <span className="text-xs font-mono text-slate-400 block">EMAIL</span>
-            <span className="text-slate-100 font-medium">{user?.email || 'N/A'}</span>
+          <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+            <span className="text-xs font-mono text-slate-500 block">EMAIL</span>
+            <span className="text-slate-900 font-medium">{user?.email || 'N/A'}</span>
           </div>
-          <div className="p-3 rounded-lg bg-slate-900/60 border border-fintech-border/70">
-            <span className="text-xs font-mono text-slate-400 block">LAST LOGIN</span>
-            <span className="text-slate-100 font-mono text-xs">{formatTimestamp(user?.lastLoginAt)}</span>
+          <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+            <span className="text-xs font-mono text-slate-500 block">LAST LOGIN</span>
+            <span className="text-slate-900 font-mono text-xs">{formatTimestamp(user?.lastLoginAt)}</span>
           </div>
         </div>
       </Card>
 
       {/* Upstox API V3 Broker Integration */}
-      <Card className="p-5 bg-fintech-card border border-fintech-border space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-fintech-border/70 pb-3">
+      <Card className="p-5 bg-white border border-slate-200 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
           <div className="flex items-center gap-2.5">
-            <Link2 className="w-5 h-5 text-cyan-400" />
+            <Link2 className="w-5 h-5 text-cyan-600" />
             <div>
-              <h2 className="text-base font-semibold text-white">Upstox Broker API V3 Integration</h2>
-              <p className="text-xs text-fintech-muted">
+              <h2 className="text-base font-semibold text-slate-900">Upstox Broker API V3 Integration</h2>
+              <p className="text-xs text-slate-500">
                 OAuth 2.0 CSRF-protected connection encrypted with AES-256-GCM at rest.
               </p>
             </div>
@@ -385,35 +385,35 @@ export default function SettingsPage() {
         </div>
 
         {upstoxLoading ? (
-          <div className="h-16 bg-slate-900/50 rounded-lg animate-pulse" />
+          <div className="h-16 bg-slate-100 rounded-lg animate-pulse" />
         ) : (
           <div className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono">
-              <div className="p-3 rounded-lg bg-slate-900/60 border border-fintech-border/70">
-                <span className="text-slate-400 block mb-1">TOKEN ACTIVE</span>
-                <span className={upstoxStatus?.active ? 'text-emerald-400 font-bold' : 'text-amber-400 font-bold'}>
+              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+                <span className="text-slate-500 block mb-1">TOKEN ACTIVE</span>
+                <span className={upstoxStatus?.active ? 'text-emerald-600 font-bold' : 'text-amber-700 font-bold'}>
                   {upstoxStatus?.active ? 'YES (AUTHORIZED)' : 'NO (REAUTH REQUIRED)'}
                 </span>
               </div>
-              <div className="p-3 rounded-lg bg-slate-900/60 border border-fintech-border/70">
-                <span className="text-slate-400 block mb-1">CREDENTIAL SOURCE</span>
-                <span className="text-slate-200">{upstoxStatus?.source || 'NONE'}</span>
+              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+                <span className="text-slate-500 block mb-1">CREDENTIAL SOURCE</span>
+                <span className="text-slate-800">{upstoxStatus?.source || 'NONE'}</span>
               </div>
-              <div className="p-3 rounded-lg bg-slate-900/60 border border-fintech-border/70">
-                <span className="text-slate-400 block mb-1">EXPIRES AT</span>
-                <span className="text-slate-200">{formatTimestamp(upstoxStatus?.expiresAt)}</span>
+              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+                <span className="text-slate-500 block mb-1">EXPIRES AT</span>
+                <span className="text-slate-800">{formatTimestamp(upstoxStatus?.expiresAt)}</span>
               </div>
             </div>
 
             {upstoxStatus?.reason && (
-              <p className="text-xs font-mono text-slate-400">{upstoxStatus.reason}</p>
+              <p className="text-xs font-mono text-slate-500">{upstoxStatus.reason}</p>
             )}
 
             {isAdmin ? (
               <div className="flex flex-wrap items-center gap-3">
                 <a
                   href={getUpstoxStartUrl()}
-                  className="inline-flex items-center px-4 py-2 rounded-lg text-sm font-medium bg-blue-600 hover:bg-blue-500 text-white transition-colors"
+                  className="inline-flex items-center px-4 py-2 rounded-lg text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white transition-colors shadow-xs"
                 >
                   <Link2 className="w-4 h-4 mr-2" />
                   {upstoxStatus?.active ? 'Reconnect Upstox OAuth' : 'Connect Upstox OAuth'}
@@ -430,7 +430,7 @@ export default function SettingsPage() {
                 </Button>
               </div>
             ) : (
-              <div className="p-3 rounded-lg bg-slate-900/70 border border-slate-700/80 text-xs font-mono text-slate-300">
+              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs font-mono text-slate-600">
                 Administrator (`ADMIN`) permissions are required to connect or disconnect the platform-wide Upstox broker integration.
               </div>
             )}
@@ -439,13 +439,13 @@ export default function SettingsPage() {
       </Card>
 
       {/* Active User Sessions */}
-      <Card className="p-5 bg-fintech-card border border-fintech-border space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-fintech-border/70 pb-3">
+      <Card className="p-5 bg-white border border-slate-200 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
           <div className="flex items-center gap-2.5">
-            <Monitor className="w-5 h-5 text-purple-400" />
+            <Monitor className="w-5 h-5 text-purple-600" />
             <div>
-              <h2 className="text-base font-semibold text-white">Active Login Sessions</h2>
-              <p className="text-xs text-fintech-muted">
+              <h2 className="text-base font-semibold text-slate-900">Active Login Sessions</h2>
+              <p className="text-xs text-slate-500">
                 Authoritative PostgreSQL sessions backed by Redis instant revocation markers.
               </p>
             </div>
@@ -456,19 +456,19 @@ export default function SettingsPage() {
         </div>
 
         {sessionsLoading ? (
-          <div className="h-24 bg-slate-900/50 rounded-lg animate-pulse" />
+          <div className="h-24 bg-slate-100 rounded-lg animate-pulse" />
         ) : sessions.length === 0 ? (
-          <p className="text-sm text-fintech-muted">No active sessions found for this account.</p>
+          <p className="text-sm text-slate-500">No active sessions found for this account.</p>
         ) : (
           <div className="space-y-2.5">
             {sessions.map((session) => (
               <div
                 key={session.id}
-                className="p-3.5 rounded-xl bg-slate-900/60 border border-fintech-border/80 flex flex-wrap items-center justify-between gap-3"
+                className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-3"
               >
                 <div className="space-y-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-xs font-mono text-slate-200 truncate max-w-md">
+                    <span className="text-xs font-mono text-slate-900 font-medium truncate max-w-md">
                       {session.userAgent || 'API / Browser Client'}
                     </span>
                     {session.isCurrent && (
@@ -477,7 +477,7 @@ export default function SettingsPage() {
                       </Badge>
                     )}
                   </div>
-                  <p className="text-[11px] font-mono text-slate-400">
+                  <p className="text-[11px] font-mono text-slate-500">
                     IP: {session.ipAddress || 'Unknown'} • Created: {formatTimestamp(session.createdAt)} •
                     Idle Expiry: {formatTimestamp(session.idleExpiresAt)}
                   </p>
@@ -489,7 +489,7 @@ export default function SettingsPage() {
                   disabled={revokingId === session.id}
                   onClick={() => handleRevokeSession(session)}
                 >
-                  <Trash2 className="w-3.5 h-3.5 mr-1.5 text-rose-400" />
+                  <Trash2 className="w-3.5 h-3.5 mr-1.5 text-rose-600" />
                   {revokingId === session.id ? 'Revoking...' : 'Revoke'}
                 </Button>
               </div>
@@ -499,15 +499,15 @@ export default function SettingsPage() {
       </Card>
 
       {/* Data Intelligence & Pipeline Health (Read-Only for Authenticated Users) */}
-      <Card className="p-5 bg-fintech-card border border-fintech-border space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-fintech-border/70 pb-3">
+      <Card className="p-5 bg-white border border-slate-200 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
           <div className="flex items-center gap-2.5">
-            <Database className="w-5 h-5 text-cyan-400" />
+            <Database className="w-5 h-5 text-cyan-600" />
             <div>
-              <h2 className="text-base font-semibold text-white">
+              <h2 className="text-base font-semibold text-slate-900">
                 Data Intelligence &amp; Pipeline Health
               </h2>
-              <p className="text-xs text-fintech-muted">
+              <p className="text-xs text-slate-500">
                 OHLCV market data quality audits, fundamentals/news feed freshness, and baseline drift status.
               </p>
             </div>
@@ -530,37 +530,37 @@ export default function SettingsPage() {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono">
-          <div className="p-3 rounded-lg bg-slate-900/60 border border-fintech-border/70 space-y-1">
-            <div className="text-slate-400">OHLCV DATA QUALITY</div>
-            <div className="text-slate-100 font-bold">
+          <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-1">
+            <div className="text-slate-500">OHLCV DATA QUALITY</div>
+            <div className="text-slate-900 font-bold">
               {qualityReport ? `${qualityReport.healthyCount ?? 0}/${qualityReport.stocksAudited ?? 0} HEALTHY` : 'LOADING'}
             </div>
-            <div className="text-slate-400">
+            <div className="text-slate-500">
               Warn: {qualityReport?.warningCount ?? 0} • Crit: {qualityReport?.criticalCount ?? 0}
             </div>
           </div>
 
-          <div className="p-3 rounded-lg bg-slate-900/60 border border-fintech-border/70 space-y-1">
-            <div className="text-slate-400">FUNDAMENTALS FRESHNESS</div>
-            <div className="text-slate-100 font-bold">
+          <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-1">
+            <div className="text-slate-500">FUNDAMENTALS FRESHNESS</div>
+            <div className="text-slate-900 font-bold">
               {monitoringSummary?.freshness?.fundamentals
                 ? `${monitoringSummary.freshness.fundamentals.totalRecords ?? 0} SNAPSHOTS`
                 : 'N/A'}
             </div>
-            <div className="text-slate-400 truncate">
+            <div className="text-slate-500 truncate">
               {monitoringSummary?.freshness?.fundamentals?.status || 'UNKNOWN'} •{' '}
               {monitoringSummary?.freshness?.fundamentals?.configured ? 'Feed Active' : 'Feed Unconfigured'}
             </div>
           </div>
 
-          <div className="p-3 rounded-lg bg-slate-900/60 border border-fintech-border/70 space-y-1">
-            <div className="text-slate-400">NEWS INGESTION FRESHNESS</div>
-            <div className="text-slate-100 font-bold">
+          <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-1">
+            <div className="text-slate-500">NEWS INGESTION FRESHNESS</div>
+            <div className="text-slate-900 font-bold">
               {monitoringSummary?.freshness?.news
                 ? `${monitoringSummary.freshness.news.totalArticles ?? 0} ARTICLES`
                 : 'N/A'}
             </div>
-            <div className="text-slate-400 truncate">
+            <div className="text-slate-500 truncate">
               {monitoringSummary?.freshness?.news?.status || 'UNKNOWN'} • Latest:{' '}
               {monitoringSummary?.freshness?.news?.latestPublishedAt
                 ? formatTimestamp(monitoringSummary.freshness.news.latestPublishedAt)
@@ -573,7 +573,7 @@ export default function SettingsPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs font-mono border-collapse">
               <thead>
-                <tr className="border-b border-fintech-border text-slate-400">
+                <tr className="border-b border-slate-200 bg-slate-50 text-slate-500">
                   <th className="py-2 pr-4">SYMBOL</th>
                   <th className="py-2 pr-4">BARS</th>
                   <th className="py-2 pr-4">MISSING SESSIONS</th>
@@ -583,7 +583,7 @@ export default function SettingsPage() {
               </thead>
               <tbody>
                 {qualityReport.reports.slice(0, 10).map((r) => (
-                  <tr key={`${r.symbol}-${r.interval}`} className="border-b border-fintech-border/40 text-slate-200">
+                  <tr key={`${r.symbol}-${r.interval}`} className="border-b border-slate-100 text-slate-800 hover:bg-slate-50">
                     <td className="py-2 pr-4 font-bold">{r.symbol}</td>
                     <td className="py-2 pr-4">{r.barsChecked}</td>
                     <td className="py-2 pr-4">{r.missingSessionsCount}</td>
@@ -613,15 +613,15 @@ export default function SettingsPage() {
 
       {/* Admin Telemetry & Drift Diagnostics */}
       {isAdmin && (
-        <Card className="p-5 bg-fintech-card border border-fintech-border space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-fintech-border/70 pb-3">
+        <Card className="p-5 bg-white border border-slate-200 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
             <div className="flex items-center gap-2.5">
-              <Activity className="w-5 h-5 text-emerald-400" />
+              <Activity className="w-5 h-5 text-emerald-600" />
               <div>
-                <h2 className="text-base font-semibold text-white">
+                <h2 className="text-base font-semibold text-slate-900">
                   Admin Telemetry & Feature Drift Diagnostics
                 </h2>
-                <p className="text-xs text-fintech-muted">
+                <p className="text-xs text-slate-500">
                   Role-gated empirical drift controls, PostgreSQL/Redis telemetry, and ingestion job auditing.
                 </p>
               </div>
@@ -670,35 +670,35 @@ export default function SettingsPage() {
 
           {systemSummary && (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono">
-              <div className="p-3 rounded-lg bg-slate-900/60 border border-fintech-border/70 space-y-1">
-                <div className="flex items-center gap-1.5 text-slate-400">
+              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-1">
+                <div className="flex items-center gap-1.5 text-slate-500">
                   <Database className="w-3.5 h-3.5" /> POSTGRESQL
                 </div>
-                <div className="text-emerald-400 font-bold">{systemSummary.database?.status}</div>
-                <div className="text-slate-400">
+                <div className="text-emerald-600 font-bold">{systemSummary.database?.status}</div>
+                <div className="text-slate-600">
                   Stocks: {systemSummary.database?.counts?.activeStocks ?? 0} • Candles:{' '}
                   {systemSummary.database?.counts?.historicalCandles ?? 0}
                 </div>
               </div>
 
-              <div className="p-3 rounded-lg bg-slate-900/60 border border-fintech-border/70 space-y-1">
-                <div className="flex items-center gap-1.5 text-slate-400">
+              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-1">
+                <div className="flex items-center gap-1.5 text-slate-500">
                   <Server className="w-3.5 h-3.5" /> REDIS CACHE
                 </div>
-                <div className="text-slate-200 font-bold">{systemSummary.redis?.status || 'UNKNOWN'}</div>
-                <div className="text-slate-400">
+                <div className="text-slate-900 font-bold">{systemSummary.redis?.status || 'UNKNOWN'}</div>
+                <div className="text-slate-600">
                   Active Sessions: {systemSummary.database?.counts?.activeSessions ?? 0}
                 </div>
               </div>
 
-              <div className="p-3 rounded-lg bg-slate-900/60 border border-fintech-border/70 space-y-1">
-                <div className="flex items-center gap-1.5 text-slate-400">
+              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-1">
+                <div className="flex items-center gap-1.5 text-slate-500">
                   <Activity className="w-3.5 h-3.5" /> ML SERVICE
                 </div>
-                <div className="text-slate-200 font-bold">
+                <div className="text-slate-900 font-bold">
                   {systemSummary.mlService?.status || 'UNKNOWN'}
                 </div>
-                <div className="text-slate-400">
+                <div className="text-slate-600">
                   Drift Features: {driftData?.monitoredFeatureCount ?? 0} • Baseline:{' '}
                   {driftData?.baselineSource || 'SYNTHETIC_DEFAULT'}
                 </div>
@@ -707,9 +707,9 @@ export default function SettingsPage() {
           )}
 
           {monitoringSummary?.assistant && (
-            <div className="p-3 rounded-lg bg-slate-900/60 border border-fintech-border/70 flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+            <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
               <div className="flex items-center gap-2">
-                <span className="text-slate-400">AI RESEARCH ASSISTANT:</span>
+                <span className="text-slate-500">AI RESEARCH ASSISTANT:</span>
                 <Badge
                   variant={monitoringSummary.assistant.status === 'OPERATIONAL' ? 'bullish' : 'warning'}
                   size="xs"
@@ -717,11 +717,11 @@ export default function SettingsPage() {
                 >
                   {monitoringSummary.assistant.status}
                 </Badge>
-                <span className="text-slate-300">
+                <span className="text-slate-700">
                   Mode: {monitoringSummary.assistant.llmAdapter?.mode || 'DETERMINISTIC'}
                 </span>
               </div>
-              <div className="text-slate-400">
+              <div className="text-slate-500">
                 Requests: {monitoringSummary.assistant.telemetry?.totalRequests ?? 0} • Avg Latency:{' '}
                 {monitoringSummary.assistant.telemetry?.avgLatencyMs ?? 0}ms • Conversations:{' '}
                 {monitoringSummary.assistant.storage?.conversationsCount ?? 0}
@@ -732,13 +732,13 @@ export default function SettingsPage() {
           {Array.isArray(driftData?.empiricalReport?.perStockSummary) &&
             driftData.empiricalReport.perStockSummary.length > 0 && (
               <div className="space-y-2">
-                <h3 className="text-xs font-mono uppercase tracking-wider text-slate-400">
+                <h3 className="text-xs font-mono uppercase tracking-wider text-slate-500">
                   Empirical Stock Drift Summary (Baseline &le; 2026-03-11 vs Post-Quarantine)
                 </h3>
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs font-mono border-collapse">
                     <thead>
-                      <tr className="border-b border-fintech-border text-slate-400">
+                      <tr className="border-b border-slate-200 bg-slate-50 text-slate-500">
                         <th className="py-2 pr-4">SYMBOL</th>
                         <th className="py-2 pr-4">SEVERITY</th>
                         <th className="py-2 pr-4">MAX PSI</th>
@@ -749,7 +749,7 @@ export default function SettingsPage() {
                     </thead>
                     <tbody>
                       {driftData.empiricalReport.perStockSummary.map((row) => (
-                        <tr key={row.symbol} className="border-b border-fintech-border/40 text-slate-200">
+                        <tr key={row.symbol} className="border-b border-slate-100 text-slate-800 hover:bg-slate-50">
                           <td className="py-2 pr-4 font-bold">{row.symbol}</td>
                           <td className="py-2 pr-4">
                             <Badge
@@ -781,14 +781,14 @@ export default function SettingsPage() {
             )}
 
           {driftEntries.length === 0 ? (
-            <p className="text-xs font-mono text-slate-400">
+            <p className="text-xs font-mono text-slate-500">
               No live batch feature drift observations have been recorded yet in this ML worker lifecycle.
             </p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs font-mono border-collapse">
                 <thead>
-                  <tr className="border-b border-fintech-border text-slate-400">
+                  <tr className="border-b border-slate-200 bg-slate-50 text-slate-500">
                     <th className="py-2 pr-4">FEATURE</th>
                     <th className="py-2 pr-4">PSI</th>
                     <th className="py-2">STATUS</th>
@@ -796,7 +796,7 @@ export default function SettingsPage() {
                 </thead>
                 <tbody>
                   {driftEntries.map(([feature, metrics]) => (
-                    <tr key={feature} className="border-b border-fintech-border/40 text-slate-200">
+                    <tr key={feature} className="border-b border-slate-100 text-slate-800 hover:bg-slate-50">
                       <td className="py-2 pr-4">{feature}</td>
                       <td className="py-2 pr-4">
                         {typeof metrics?.psi === 'number' ? metrics.psi.toFixed(4) : 'N/A'}
@@ -810,9 +810,9 @@ export default function SettingsPage() {
           )}
 
           {ingestionTelemetry && (
-            <div className="space-y-2 pt-2 border-t border-fintech-border/60">
+            <div className="space-y-2 pt-2 border-t border-slate-200">
               <div className="flex items-center justify-between text-xs font-mono">
-                <span className="text-slate-400 uppercase tracking-wider">
+                <span className="text-slate-500 uppercase tracking-wider">
                   Recent Ingestion Audit &amp; Queue Failures
                 </span>
                 <Badge
@@ -828,7 +828,7 @@ export default function SettingsPage() {
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs font-mono border-collapse">
                     <thead>
-                      <tr className="border-b border-fintech-border text-slate-400">
+                      <tr className="border-b border-slate-200 bg-slate-50 text-slate-500">
                         <th className="py-1.5 pr-4">PROVIDER</th>
                         <th className="py-1.5 pr-4">OPERATION</th>
                         <th className="py-1.5 pr-4">STATUS</th>
@@ -838,7 +838,7 @@ export default function SettingsPage() {
                     </thead>
                     <tbody>
                       {ingestionTelemetry.ingestionLogs.slice(0, 8).map((log) => (
-                        <tr key={log.id} className="border-b border-fintech-border/40 text-slate-200">
+                        <tr key={log.id} className="border-b border-slate-100 text-slate-800 hover:bg-slate-50">
                           <td className="py-1.5 pr-4">{log.provider}</td>
                           <td className="py-1.5 pr-4">{log.operation}</td>
                           <td className="py-1.5 pr-4">{log.status}</td>
@@ -850,7 +850,7 @@ export default function SettingsPage() {
                   </table>
                 </div>
               ) : (
-                <p className="text-xs font-mono text-slate-400">No recent ingestion logs found.</p>
+                <p className="text-xs font-mono text-slate-500">No recent ingestion logs found.</p>
               )}
             </div>
           )}

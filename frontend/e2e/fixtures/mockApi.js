@@ -1021,6 +1021,358 @@ export async function setupApiMocks(page) {
       body: JSON.stringify({ success: true, data: { retrieval: { totalQueries: 3, errorCount: 0 } } }),
     });
   });
+
+  // Phase 4: Portfolio Management, Analytics, Risk & Paper Trading Mocks
+  const portfolioStore = {
+    portfolios: [
+      {
+        id: 'p4-manual-uuid',
+        userId: mockUser.id,
+        name: 'Core Equity Basket',
+        description: 'Long-term NSE basket',
+        portfolioType: 'MANUAL',
+        status: 'ACTIVE',
+        currency: 'INR',
+        isDefault: true,
+        initialCashBalance: 0,
+        cashBalance: 0,
+        realizedPnl: 0,
+        createdAt: '2026-06-01T00:00:00.000Z',
+        summary: {
+          holdingsCount: 1,
+          valuedHoldingsCount: 1,
+          unpricedHoldingsCount: 0,
+          staleHoldingsCount: 0,
+          unpricedSymbols: [],
+          valuationCompleteness: 'COMPLETE',
+          totalInvested: 22000,
+          holdingsMarketValue: 24500,
+          currentValue: 24500,
+          unrealizedPnl: 2500,
+          unrealizedPnlPct: 11.36,
+        },
+        holdings: [
+          {
+            id: 'h-rel-1',
+            portfolioId: 'p4-manual-uuid',
+            stockId: mockStockReliance.id,
+            symbol: 'RELIANCE',
+            companyName: 'Reliance Industries Limited',
+            exchange: 'NSE',
+            sector: 'Oil, Gas & Consumable Fuels',
+            quantity: 10,
+            averageBuyPrice: 2200,
+            investedAmount: 22000,
+            latestPrice: 2450,
+            priceAsOf: '2026-07-12T00:00:00.000Z',
+            priceStatus: 'FRESH',
+            currentValue: 24500,
+            unrealizedPnl: 2500,
+            unrealizedPnlPct: 11.36,
+            weightPct: 100,
+          },
+        ],
+      },
+      {
+        id: 'p4-paper-uuid',
+        userId: mockUser.id,
+        name: 'NSE EOD Paper Desk',
+        description: 'Virtual simulation account',
+        portfolioType: 'PAPER_TRADING',
+        status: 'ACTIVE',
+        currency: 'INR',
+        isDefault: false,
+        initialCashBalance: 1000000,
+        cashBalance: 1000000,
+        realizedPnl: 0,
+        createdAt: '2026-07-01T00:00:00.000Z',
+        summary: {
+          holdingsCount: 0,
+          valuedHoldingsCount: 0,
+          unpricedHoldingsCount: 0,
+          staleHoldingsCount: 0,
+          unpricedSymbols: [],
+          valuationCompleteness: 'EMPTY',
+          totalInvested: 0,
+          holdingsMarketValue: 0,
+          currentValue: 1000000,
+          unrealizedPnl: 0,
+          unrealizedPnlPct: null,
+        },
+        holdings: [],
+      },
+    ],
+    orders: [],
+    ledger: [
+      {
+        id: 'led-init-1',
+        portfolioId: 'p4-paper-uuid',
+        entryType: 'INITIAL_DEPOSIT',
+        amount: 1000000,
+        balanceAfter: 1000000,
+        description: 'Initial virtual deposit (₹10,00,000.00 INR)',
+        createdAt: '2026-07-01T09:15:00.000Z',
+      },
+    ],
+  };
+
+  await page.route(/\/api\/portfolios(\/.*)?(\?.*)?$/, async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    const pathname = url.pathname;
+    const method = req.method().toUpperCase();
+
+    if (pathname === '/api/portfolios' && method === 'GET') {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: true, data: { portfolios: portfolioStore.portfolios } }),
+      });
+    }
+
+    if (pathname === '/api/portfolios' && method === 'POST') {
+      const payload = JSON.parse(req.postData() || '{}');
+      const isPaper = payload.portfolioType === 'PAPER_TRADING';
+      const created = {
+        id: `p4-${Date.now()}`,
+        userId: mockUser.id,
+        name: payload.name || 'New Portfolio',
+        description: payload.description || null,
+        portfolioType: isPaper ? 'PAPER_TRADING' : 'MANUAL',
+        status: 'ACTIVE',
+        currency: 'INR',
+        isDefault: Boolean(payload.isDefault),
+        initialCashBalance: isPaper ? 1000000 : 0,
+        cashBalance: isPaper ? 1000000 : 0,
+        realizedPnl: 0,
+        createdAt: new Date().toISOString(),
+        summary: {
+          holdingsCount: 0,
+          valuedHoldingsCount: 0,
+          unpricedHoldingsCount: 0,
+          staleHoldingsCount: 0,
+          unpricedSymbols: [],
+          valuationCompleteness: 'EMPTY',
+          totalInvested: 0,
+          holdingsMarketValue: 0,
+          currentValue: isPaper ? 1000000 : 0,
+          unrealizedPnl: 0,
+          unrealizedPnlPct: null,
+        },
+        holdings: [],
+      };
+      portfolioStore.portfolios.push(created);
+      return route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: true, data: { portfolio: created } }),
+      });
+    }
+
+    const analyticsMatch = pathname.match(/^\/api\/portfolios\/([^/]+)\/analytics$/);
+    if (analyticsMatch && method === 'GET') {
+      const target = portfolioStore.portfolios.find((p) => p.id === analyticsMatch[1]) || portfolioStore.portfolios[0];
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          data: {
+            analytics: {
+              portfolioId: target.id,
+              name: target.name,
+              portfolioType: target.portfolioType,
+              status: target.status,
+              range: url.searchParams.get('range') || '3M',
+              overview: {
+                ...target.summary,
+                initialCashBalance: target.initialCashBalance,
+                cashBalance: target.cashBalance,
+                cashWeightPct: target.portfolioType === 'PAPER_TRADING' ? 100 : 0,
+                realizedPnl: target.realizedPnl,
+                totalPnl: target.summary.unrealizedPnl ?? 0,
+                periodReturnPct: 11.36,
+                periodReturnStatus: 'COMPUTED',
+                curveStatus: 'COMPLETE',
+                equityPointsCount: 3,
+                completePointsCount: 3,
+              },
+              equityCurve: [
+                { date: '2026-07-10', totalValue: 22000, valuedHoldingsValue: 22000, cashValue: 0, benchmarkValue: 22000, status: 'COMPLETE', missingSymbols: [] },
+                { date: '2026-07-11', totalValue: 23500, valuedHoldingsValue: 23500, cashValue: 0, benchmarkValue: 22300, status: 'COMPLETE', missingSymbols: [] },
+                { date: '2026-07-12', totalValue: 24500, valuedHoldingsValue: 24500, cashValue: 0, benchmarkValue: 22600, status: 'COMPLETE', missingSymbols: [] },
+              ],
+              benchmark: { available: true, symbol: 'NIFTY 50', benchmarkReturnPct: 2.73 },
+              holdingsAttribution: target.holdings.map((h) => ({ ...h, holdingId: h.id })),
+              topGainers: target.holdings.filter((h) => (h.unrealizedPnl || 0) > 0).map((h) => ({ ...h, holdingId: h.id })),
+              topLosers: [],
+              disclosures: ['Simulated/tracked 1D close basis.'],
+            },
+          },
+        }),
+      });
+    }
+
+    const riskMatch = pathname.match(/^\/api\/portfolios\/([^/]+)\/risk$/);
+    if (riskMatch && method === 'GET') {
+      const target = portfolioStore.portfolios.find((p) => p.id === riskMatch[1]) || portfolioStore.portfolios[0];
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          data: {
+            risk: {
+              portfolioId: target.id,
+              name: target.name,
+              portfolioType: target.portfolioType,
+              allocation: {
+                equityValue: target.summary.holdingsMarketValue || 0,
+                cashBalance: target.cashBalance || 0,
+                totalValuedAssets: target.summary.currentValue || 0,
+                equityAllocationPct: target.portfolioType === 'PAPER_TRADING' ? 0 : 100,
+                cashAllocationPct: target.portfolioType === 'PAPER_TRADING' ? 100 : 0,
+              },
+              sectorAllocation: target.holdings.length > 0
+                ? [{ sector: 'Oil, Gas & Consumable Fuels', marketValue: 24500, equityWeightPct: 100, holdingsCount: 1, symbols: ['RELIANCE'] }]
+                : [],
+              concentration: {
+                status: 'COMPUTED',
+                top1Symbol: target.holdings[0]?.symbol || null,
+                top1WeightPct: target.holdings.length ? 100 : null,
+                top3WeightPct: target.holdings.length ? 100 : null,
+                herfindahlIndex: target.holdings.length ? 1 : null,
+                hhiBps: target.holdings.length ? 10000 : null,
+                effectivePositionsCount: target.holdings.length ? 1 : null,
+                concentrationLevel: target.holdings.length ? 'HIGH' : 'UNAVAILABLE',
+              },
+              volatility: {
+                status: 'INSUFFICIENT_DATA',
+                observationDays: 3,
+                requiredMinimumDays: 20,
+                annualizedVolatilityPct: null,
+                maxDrawdownPct: null,
+                reason: 'At least 20 complete trading days are required for statistical risk metrics (found 3).',
+              },
+              methodologyDisclosures: ['Statistical risk gated strictly at >= 20 complete trading days.'],
+            },
+          },
+        }),
+      });
+    }
+
+    const singleMatch = pathname.match(/^\/api\/portfolios\/([^/]+)$/);
+    if (singleMatch && method === 'GET') {
+      const found = portfolioStore.portfolios.find((p) => p.id === singleMatch[1]) || portfolioStore.portfolios[0];
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: true, data: { portfolio: found } }),
+      });
+    }
+
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: true, data: { portfolio: portfolioStore.portfolios[0] } }),
+    });
+  });
+
+  await page.route('**/api/paper-trading/orders*', async (route) => {
+    const req = route.request();
+    const method = req.method().toUpperCase();
+    if (method === 'GET') {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          data: {
+            orders: portfolioStore.orders,
+            pagination: { page: 1, limit: 25, totalRecords: portfolioStore.orders.length, totalPages: 1 },
+            disclosure: 'Simulated EOD 1D execution only.',
+          },
+        }),
+      });
+    }
+    if (method === 'POST') {
+      const payload = JSON.parse(req.postData() || '{}');
+      const paperPort = portfolioStore.portfolios.find((p) => p.id === payload.portfolioId) || portfolioStore.portfolios[1];
+      const qty = Number(payload.quantity || 1);
+      const price = 2450;
+      const total = qty * price;
+      const ord = {
+        id: `ord-${Date.now()}`,
+        portfolioId: paperPort.id,
+        symbol: payload.symbol || 'RELIANCE',
+        side: payload.side || 'BUY',
+        orderType: 'MARKET',
+        quantity: qty,
+        executedPrice: price,
+        totalValue: total,
+        realizedPnl: payload.side === 'SELL' ? 0 : null,
+        priceSource: 'UPSTOX',
+        priceTimestamp: '2026-07-12T00:00:00.000Z',
+        status: 'EXECUTED',
+        executedAt: new Date().toISOString(),
+      };
+      portfolioStore.orders.unshift(ord);
+      if (ord.side === 'BUY') {
+        paperPort.cashBalance -= total;
+        paperPort.holdings = [
+          {
+            id: 'h-paper-rel',
+            portfolioId: paperPort.id,
+            stockId: mockStockReliance.id,
+            symbol: 'RELIANCE',
+            exchange: 'NSE',
+            sector: 'Oil, Gas & Consumable Fuels',
+            quantity: qty,
+            averageBuyPrice: price,
+            investedAmount: total,
+            latestPrice: price,
+            priceAsOf: '2026-07-12T00:00:00.000Z',
+            priceStatus: 'FRESH',
+            currentValue: total,
+            unrealizedPnl: 0,
+            unrealizedPnlPct: 0,
+            weightPct: 100,
+          },
+        ];
+        paperPort.summary.holdingsCount = 1;
+        paperPort.summary.holdingsMarketValue = total;
+        paperPort.summary.currentValue = paperPort.cashBalance + total;
+        portfolioStore.ledger.unshift({
+          id: `led-${Date.now()}`,
+          portfolioId: paperPort.id,
+          entryType: 'BUY_DEBIT',
+          amount: -total,
+          balanceAfter: paperPort.cashBalance,
+          description: `Simulated BUY ${qty} RELIANCE @ ₹2,450.00`,
+          createdAt: new Date().toISOString(),
+        });
+      }
+      return route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: true, data: { idempotentReplay: false, order: ord, portfolio: paperPort } }),
+      });
+    }
+  });
+
+  await page.route('**/api/paper-trading/ledger*', async (route) => {
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        success: true,
+        data: {
+          entries: portfolioStore.ledger,
+          pagination: { page: 1, limit: 50, totalRecords: portfolioStore.ledger.length, totalPages: 1 },
+        },
+      }),
+    });
+  });
 }
 
 /**

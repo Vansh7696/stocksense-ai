@@ -29,14 +29,14 @@ export default function EvidenceCitationsDrawer({
 
   return (
     <>
-      <div className="lg:hidden fixed inset-0 z-40 bg-black/60" onClick={onClose} />
+      <div className="lg:hidden fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-xs" onClick={onClose} />
       <aside
         aria-label="Grounded evidence and citations"
-        className="fixed inset-y-0 right-0 z-50 lg:static lg:z-auto w-80 xl:w-96 max-w-full shrink-0 bg-fintech-card border-l border-fintech-border flex flex-col h-full overflow-hidden"
+        className="fixed inset-y-0 right-0 z-50 lg:static lg:z-auto w-80 xl:w-96 max-w-full shrink-0 bg-white border-l border-slate-200 flex flex-col h-full overflow-hidden"
       >
-      <div className="p-3.5 border-b border-fintech-border flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-xs font-mono font-bold text-white uppercase tracking-wider">
-          <FileCheck2 className="w-4 h-4 text-emerald-400" />
+      <div className="p-3.5 border-b border-slate-200 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 text-xs font-mono font-bold text-slate-900 uppercase tracking-wider">
+          <FileCheck2 className="w-4 h-4 text-emerald-600" />
           <span>Evidence & Sources</span>
         </div>
         {onClose && (
@@ -44,7 +44,7 @@ export default function EvidenceCitationsDrawer({
             type="button"
             onClick={onClose}
             aria-label="Close evidence panel"
-            className="p-1 text-slate-400 hover:text-white rounded"
+            className="p-1 text-slate-400 hover:text-slate-700 rounded"
           >
             <X className="w-4 h-4" />
           </button>
@@ -53,21 +53,21 @@ export default function EvidenceCitationsDrawer({
 
       <div className="flex-1 overflow-y-auto p-3.5 space-y-3">
         {!message ? (
-          <div className="p-4 rounded-xl bg-fintech-surface/60 border border-fintech-border/60 text-xs text-slate-400 font-mono text-center">
+          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-500 font-mono text-center">
             Ask a research question to inspect verified market data, indicator snapshots, ML probabilities, fundamentals, and news citations.
           </div>
         ) : (
           <>
             {message.symbol && (
-              <div className="p-2.5 rounded-lg bg-fintech-surface border border-fintech-border flex items-center justify-between gap-2">
+              <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs font-mono">
-                  <Database className="w-3.5 h-3.5 text-blue-400" />
-                  <span className="text-slate-300">Context:</span>
-                  <strong className="text-white">{message.symbol}</strong>
+                  <Database className="w-3.5 h-3.5 text-blue-600" />
+                  <span className="text-slate-500">Context:</span>
+                  <strong className="text-slate-900">{message.symbol}</strong>
                 </div>
                 <Link
                   to={`/stocks/${encodeURIComponent(message.stockId || message.symbol)}`}
-                  className="inline-flex items-center gap-1 text-[11px] font-mono text-blue-400 hover:text-blue-300"
+                  className="inline-flex items-center gap-1 text-[11px] font-mono text-blue-600 hover:text-blue-700"
                 >
                   <span>Stock Profile</span>
                   <ChevronRight className="w-3 h-3" />
@@ -76,7 +76,7 @@ export default function EvidenceCitationsDrawer({
             )}
 
             {staleWarnings.length > 0 && (
-              <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200 space-y-1">
+              <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-800 space-y-1">
                 {staleWarnings.map((w, idx) => (
                   <p key={idx}>{w}</p>
                 ))}
@@ -84,12 +84,12 @@ export default function EvidenceCitationsDrawer({
             )}
 
             <div className="space-y-2">
-              <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400 font-semibold">
+              <div className="text-[10px] font-mono uppercase tracking-wider text-slate-500 font-semibold">
                 Verified Citations ({citations.length})
               </div>
 
               {citations.length === 0 ? (
-                <div className="p-3 rounded-lg bg-fintech-surface/50 border border-fintech-border text-xs text-slate-400">
+                <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-500">
                   No citations attached to this response.
                 </div>
               ) : (
@@ -101,13 +101,13 @@ export default function EvidenceCitationsDrawer({
                       key={`${c.citationId || idx}-${c.sourceId || idx}`}
                       className={`p-3 rounded-xl border transition-colors space-y-1.5 ${
                         isHighlighted
-                          ? 'bg-blue-600/15 border-blue-400/70 shadow-sm'
-                          : 'bg-fintech-surface border-fintech-border/80'
+                          ? 'bg-blue-50 border-blue-300 shadow-xs'
+                          : 'bg-slate-50 border-slate-200'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5">
-                          <span className="px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-500/30 font-mono text-[10px] font-bold">
+                          <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-mono text-[10px] font-bold">
                             [{c.citationId}]
                           </span>
                           <Badge variant={meta.variant} size="xs">
@@ -121,12 +121,12 @@ export default function EvidenceCitationsDrawer({
                         )}
                       </div>
 
-                      <div className="text-xs font-semibold text-white leading-snug">
+                      <div className="text-xs font-semibold text-slate-900 leading-snug">
                         {c.title}
                       </div>
 
                       {c.excerpt && (
-                        <p className="text-[11px] text-slate-300 leading-relaxed line-clamp-3">
+                        <p className="text-[11px] text-slate-600 leading-relaxed line-clamp-3">
                           {c.excerpt}
                         </p>
                       )}
@@ -138,7 +138,7 @@ export default function EvidenceCitationsDrawer({
                             href={getSafeCitationUrl(c.url)}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-blue-400 hover:text-blue-300"
+                            className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-700"
                           >
                             <span>Source</span>
                             <ExternalLink className="w-3 h-3" />
@@ -152,17 +152,17 @@ export default function EvidenceCitationsDrawer({
             </div>
 
             {unavailableSources.length > 0 && (
-              <div className="space-y-1.5 pt-2 border-t border-fintech-border/60">
-                <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400 font-semibold flex items-center gap-1">
-                  <AlertCircle className="w-3 h-3 text-amber-400" />
+              <div className="space-y-1.5 pt-2 border-t border-slate-200">
+                <div className="text-[10px] font-mono uppercase tracking-wider text-slate-500 font-semibold flex items-center gap-1">
+                  <AlertCircle className="w-3 h-3 text-amber-600" />
                   <span>Unavailable Domains ({unavailableSources.length})</span>
                 </div>
                 {unavailableSources.map((u, idx) => (
                   <div
                     key={idx}
-                    className="p-2 rounded-lg bg-slate-900/60 border border-slate-800 text-[11px] font-mono text-slate-400"
+                    className="p-2 rounded-lg bg-slate-50 border border-slate-200 text-[11px] font-mono text-slate-600"
                   >
-                    <span className="text-slate-200 font-semibold">{u.source}:</span> {u.reason}
+                    <span className="text-slate-800 font-semibold">{u.source}:</span> {u.reason}
                   </div>
                 ))}
               </div>

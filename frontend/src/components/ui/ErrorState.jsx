@@ -13,10 +13,10 @@ export function ErrorState({
   if (compact) {
     return (
       <div
-        className={`p-3 rounded-lg bg-rose-500/10 border border-rose-500/25 flex items-center justify-between text-xs text-rose-300 gap-3 ${className}`}
+        className={`p-3 rounded-lg bg-rose-50 border border-rose-200 flex items-center justify-between text-xs text-rose-700 gap-3 ${className}`}
       >
         <div className="flex items-center gap-2 min-w-0">
-          <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
           <span className="truncate">{message}</span>
         </div>
         {onRetry && (
@@ -30,17 +30,17 @@ export function ErrorState({
 
   return (
     <div
-      className={`p-6 sm:p-8 rounded-xl bg-rose-500/5 border border-rose-500/20 text-center flex flex-col items-center justify-center space-y-3 ${className}`}
+      className={`p-6 sm:p-8 rounded-xl bg-rose-50/80 border border-rose-200 text-center flex flex-col items-center justify-center space-y-3 ${className}`}
     >
-      <div className="w-10 h-10 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400">
+      <div className="w-10 h-10 rounded-xl bg-rose-100 border border-rose-200 flex items-center justify-center text-rose-600">
         <AlertCircle className="w-5 h-5" />
       </div>
 
       <div className="space-y-1 max-w-md">
-        <h4 className="text-sm font-semibold text-rose-200">{title}</h4>
-        <p className="text-xs text-rose-300/80 leading-relaxed">{message}</p>
+        <h4 className="text-sm font-semibold text-rose-900">{title}</h4>
+        <p className="text-xs text-rose-700 leading-relaxed">{message}</p>
         {code && (
-          <p className="text-[10px] font-mono text-rose-400/70 pt-0.5">
+          <p className="text-[10px] font-mono text-rose-600 pt-0.5">
             Error Code: {code}
           </p>
         )}

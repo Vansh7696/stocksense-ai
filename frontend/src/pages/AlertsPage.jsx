@@ -224,18 +224,18 @@ export default function AlertsPage() {
       {/* ------------------------------------------------------------- */}
       {/* Header & Title Section                                         */}
       {/* ------------------------------------------------------------- */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-fintech-border/80 gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-200 gap-4">
         <div>
           <div className="flex items-center gap-2.5">
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white flex items-center gap-2">
-              <Bell className="w-6 h-6 text-blue-400" />
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
+              <Bell className="w-6 h-6 text-blue-600" />
               <span>Stock Price Alerts</span>
             </h1>
             <Badge variant="blue" size="sm" dot>
               PERSISTENT RULES
             </Badge>
           </div>
-          <p className="text-xs text-slate-400 mt-1 font-mono">
+          <p className="text-xs text-slate-500 mt-1 font-mono">
             Configure price threshold and percentage change triggers for Indian equities
           </p>
         </div>
@@ -257,10 +257,10 @@ export default function AlertsPage() {
       {/* ------------------------------------------------------------- */}
       {/* Roadmap Phase Notice                                          */}
       {/* ------------------------------------------------------------- */}
-      <div className="p-4 rounded-xl bg-fintech-card border border-blue-500/20 flex items-start gap-3">
-        <Info className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
-        <div className="text-xs leading-relaxed text-slate-300">
-          <span className="font-semibold text-white">Rule Persistence Active: </span>
+      <div className="p-4 rounded-xl bg-blue-50 border border-blue-200 flex items-start gap-3">
+        <Info className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+        <div className="text-xs leading-relaxed text-slate-700">
+          <span className="font-semibold text-slate-900">Rule Persistence Active: </span>
           Alert configurations are securely persisted in PostgreSQL. Real-time background trade
           evaluation and automated push/email notifications will activate in Phase 5.
         </div>
@@ -270,14 +270,14 @@ export default function AlertsPage() {
       {/* Create Alert Form                                             */}
       {/* ------------------------------------------------------------- */}
       {showCreateForm && (
-        <div className="p-5 sm:p-6 rounded-2xl bg-fintech-card border border-fintech-border shadow-2xl space-y-4">
-          <h2 className="text-sm font-bold text-white font-mono flex items-center gap-2">
-            <Plus className="w-4 h-4 text-blue-400" />
+        <div className="p-5 sm:p-6 rounded-2xl bg-white border border-slate-200 shadow-lg space-y-4">
+          <h2 className="text-sm font-bold text-slate-900 font-mono flex items-center gap-2">
+            <Plus className="w-4 h-4 text-blue-600" />
             <span>CONFIGURE EQUITY PRICE TRIGGER</span>
           </h2>
 
           {formError && (
-            <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-xs flex items-center gap-2">
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{formError}</span>
             </div>
@@ -286,7 +286,7 @@ export default function AlertsPage() {
           <form onSubmit={handleCreateAlert} className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Stock Search Input */}
             <div className="space-y-1.5 relative">
-              <label className="block text-xs font-mono text-slate-300">Target Equity</label>
+              <label className="block text-xs font-mono text-slate-700">Target Equity</label>
               <input
                 type="text"
                 value={selectedStock ? `${selectedStock.symbol} — ${selectedStock.companyName || ''}` : symbolInput}
@@ -295,7 +295,7 @@ export default function AlertsPage() {
                   setSymbolInput(e.target.value);
                 }}
                 placeholder="Search symbol (e.g. RELIANCE, TCS)..."
-                className="w-full bg-fintech-surface border border-fintech-border rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 font-mono"
+                className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-500 font-mono"
               />
               {selectedStock && (
                 <button
@@ -304,7 +304,7 @@ export default function AlertsPage() {
                     setSelectedStock(null);
                     setSymbolInput('');
                   }}
-                  className="absolute right-3 top-8 text-slate-400 hover:text-white"
+                  className="absolute right-3 top-8 text-slate-400 hover:text-slate-700"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -312,7 +312,7 @@ export default function AlertsPage() {
 
               {/* Autocomplete Dropdown */}
               {searchResults.length > 0 && !selectedStock && (
-                <div className="absolute left-0 right-0 top-full mt-1 bg-fintech-card border border-fintech-border rounded-xl shadow-2xl z-30 max-h-48 overflow-y-auto divide-y divide-fintech-border/30">
+                <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-lg z-30 max-h-48 overflow-y-auto divide-y divide-slate-100">
                   {searchResults.map((item) => (
                     <button
                       key={item.id || item.symbol}
@@ -322,10 +322,10 @@ export default function AlertsPage() {
                         setSymbolInput(item.symbol);
                         setSearchResults([]);
                       }}
-                      className="w-full px-3 py-2 text-left hover:bg-fintech-surface flex items-center justify-between text-xs font-mono text-slate-200"
+                      className="w-full px-3 py-2 text-left hover:bg-slate-50 flex items-center justify-between text-xs font-mono text-slate-700"
                     >
-                      <span className="font-semibold text-white">{item.symbol}</span>
-                      <span className="text-[11px] text-slate-400 truncate max-w-[180px]">
+                      <span className="font-semibold text-slate-900">{item.symbol}</span>
+                      <span className="text-[11px] text-slate-500 truncate max-w-[180px]">
                         {item.companyName}
                       </span>
                     </button>
@@ -336,11 +336,11 @@ export default function AlertsPage() {
 
             {/* Alert Condition Selector */}
             <div className="space-y-1.5">
-              <label className="block text-xs font-mono text-slate-300">Trigger Condition</label>
+              <label className="block text-xs font-mono text-slate-700">Trigger Condition</label>
               <select
                 value={alertType}
                 onChange={(e) => setAlertType(e.target.value)}
-                className="w-full bg-fintech-surface border border-fintech-border rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500 font-mono"
+                className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-blue-500 font-mono"
               >
                 {ALERT_TYPES.map((t) => (
                   <option key={t.value} value={t.value}>
@@ -352,7 +352,7 @@ export default function AlertsPage() {
 
             {/* Target Value Input */}
             <div className="space-y-1.5">
-              <label className="block text-xs font-mono text-slate-300">
+              <label className="block text-xs font-mono text-slate-700">
                 Target Threshold Value (
                 {alertType.includes('PCT')
                   ? '%'
@@ -373,20 +373,20 @@ export default function AlertsPage() {
                 value={EVENT_ONLY_ALERT_TYPES.has(alertType) && !targetValue ? '1' : targetValue}
                 onChange={(e) => setTargetValue(e.target.value)}
                 placeholder={alertType.includes('PCT') ? '5.0' : alertType.includes('RSI') ? '70' : '3150.00'}
-                className="w-full bg-fintech-surface border border-fintech-border rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 font-mono"
+                className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-500 font-mono"
               />
             </div>
 
             {/* Notes Input */}
             <div className="space-y-1.5">
-              <label className="block text-xs font-mono text-slate-300">Notes (Optional)</label>
+              <label className="block text-xs font-mono text-slate-700">Notes (Optional)</label>
               <input
                 type="text"
                 maxLength={255}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="Breakout resistance level..."
-                className="w-full bg-fintech-surface border border-fintech-border rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 font-mono"
+                className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-500 font-mono"
               />
             </div>
 
@@ -417,26 +417,26 @@ export default function AlertsPage() {
       {/* ------------------------------------------------------------- */}
       {/* Alert Rules List                                              */}
       {/* ------------------------------------------------------------- */}
-      <div className="bg-fintech-card border border-fintech-border rounded-xl shadow-xl overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-fintech-border/80 flex items-center justify-between bg-fintech-surface/40">
-          <span className="font-mono text-xs font-semibold text-slate-200">
+      <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50/70">
+          <span className="font-mono text-xs font-semibold text-slate-800">
             ACTIVE RULES ({alerts.length})
           </span>
         </div>
 
         {loading ? (
-          <div className="p-12 text-center space-y-3 font-mono text-xs text-slate-400">
-            <Loader2 className="w-6 h-6 animate-spin text-blue-500 mx-auto" />
+          <div className="p-12 text-center space-y-3 font-mono text-xs text-slate-500">
+            <Loader2 className="w-6 h-6 animate-spin text-blue-600 mx-auto" />
             <p>Loading active stock alerts...</p>
           </div>
         ) : alerts.length === 0 ? (
           <div className="py-16 text-center space-y-4">
-            <div className="w-12 h-12 rounded-xl bg-slate-800/80 border border-slate-700/60 flex items-center justify-center mx-auto text-slate-500">
+            <div className="w-12 h-12 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center mx-auto text-slate-400">
               <Bell className="w-6 h-6" />
             </div>
             <div>
-              <p className="text-sm font-semibold text-white">No active stock alerts</p>
-              <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto font-mono">
+              <p className="text-sm font-semibold text-slate-900">No active stock alerts</p>
+              <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto font-mono">
                 Click &quot;New Alert&quot; to define price limits and gain/loss triggers.
               </p>
             </div>
@@ -445,7 +445,7 @@ export default function AlertsPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse font-mono text-xs">
               <thead>
-                <tr className="border-b border-fintech-border/60 text-[11px] text-slate-400 uppercase tracking-wider bg-fintech-surface/20">
+                <tr className="border-b border-slate-200 text-[11px] text-slate-500 uppercase tracking-wider bg-slate-50">
                   <th className="py-3 px-4 sm:px-6">Stock</th>
                   <th className="py-3 px-4">Condition</th>
                   <th className="py-3 px-4">Target Value</th>
@@ -454,7 +454,7 @@ export default function AlertsPage() {
                   <th className="py-3 px-4 sm:px-6 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-fintech-border/40">
+              <tbody className="divide-y divide-slate-200">
                 {alerts.map((alert) => {
                   const isEditing = editingAlertId === alert.id;
                   const isPct = alert.alertType?.includes('PCT');
@@ -463,32 +463,32 @@ export default function AlertsPage() {
                   return (
                     <tr
                       key={alert.id}
-                      className="hover:bg-fintech-surface/60 transition-colors"
+                      className="hover:bg-slate-50 transition-colors"
                     >
                       {/* Stock Symbol */}
                       <td className="py-3.5 px-4 sm:px-6">
                         <div className="flex items-center gap-2">
-                          <span className="font-semibold text-white text-xs">
+                          <span className="font-semibold text-slate-900 text-xs">
                             {alert.stock?.symbol || 'STOCK'}
                           </span>
-                          <span className="text-[10px] px-1 py-0.2 rounded bg-slate-800 text-slate-400 border border-slate-700">
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">
                             {alert.stock?.exchange?.code || 'NSE'}
                           </span>
                         </div>
-                        <p className="text-[11px] text-slate-400 truncate max-w-xs font-sans mt-0.5">
+                        <p className="text-[11px] text-slate-500 truncate max-w-xs font-sans mt-0.5">
                           {alert.stock?.companyName}
                         </p>
                       </td>
 
                       {/* Condition */}
                       <td className="py-3.5 px-4">
-                        <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-blue-500/10 text-blue-400 border border-blue-500/20">
+                        <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">
                           {formatAlertTypeLabel(alert.alertType)}
                         </span>
                       </td>
 
                       {/* Target Value (with inline edit) */}
-                      <td className="py-3.5 px-4 font-semibold text-white">
+                      <td className="py-3.5 px-4 font-semibold text-slate-900">
                         {isEditing ? (
                           <div className="flex items-center gap-1.5">
                             <input
@@ -497,19 +497,19 @@ export default function AlertsPage() {
                               min="0.01"
                               value={editingValue}
                               onChange={(e) => setEditingValue(e.target.value)}
-                              className="w-24 bg-fintech-surface border border-blue-500 rounded px-2 py-1 text-xs text-white"
+                              className="w-24 bg-white border border-blue-500 rounded px-2 py-1 text-xs text-slate-900"
                             />
                             <button
                               type="button"
                               onClick={() => handleSaveEdit(alert.id)}
-                              className="p-1 rounded text-emerald-400 hover:bg-emerald-500/10"
+                              className="p-1 rounded text-emerald-600 hover:bg-emerald-50"
                             >
                               <Check className="w-3.5 h-3.5" />
                             </button>
                             <button
                               type="button"
                               onClick={() => setEditingAlertId(null)}
-                              className="p-1 rounded text-slate-400 hover:bg-slate-700"
+                              className="p-1 rounded text-slate-400 hover:bg-slate-100"
                             >
                               <X className="w-3.5 h-3.5" />
                             </button>
@@ -525,7 +525,7 @@ export default function AlertsPage() {
                                 setEditingAlertId(alert.id);
                                 setEditingValue(String(alert.targetValue));
                               }}
-                              className="text-slate-500 hover:text-slate-300"
+                              className="text-slate-400 hover:text-slate-700"
                               title="Edit target value"
                             >
                               <Edit2 className="w-3 h-3" />
@@ -541,13 +541,13 @@ export default function AlertsPage() {
                           onClick={() => handleToggleActive(alert)}
                           className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-semibold transition-colors ${
                             alert.isActive
-                              ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30'
-                              : 'bg-slate-800 text-slate-400 border border-slate-700'
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                              : 'bg-slate-100 text-slate-600 border border-slate-200'
                           }`}
                         >
                           <span
                             className={`w-1.5 h-1.5 rounded-full ${
-                              alert.isActive ? 'bg-emerald-400' : 'bg-slate-500'
+                              alert.isActive ? 'bg-emerald-500' : 'bg-slate-400'
                             }`}
                           />
                           <span>{alert.isActive ? 'ACTIVE' : 'PAUSED'}</span>
@@ -555,7 +555,7 @@ export default function AlertsPage() {
                       </td>
 
                       {/* Notes */}
-                      <td className="py-3.5 px-4 text-slate-400 text-[11px] truncate max-w-xs font-sans">
+                      <td className="py-3.5 px-4 text-slate-600 text-[11px] truncate max-w-xs font-sans">
                         {alert.notes || '—'}
                       </td>
 
@@ -564,7 +564,7 @@ export default function AlertsPage() {
                         <button
                           type="button"
                           onClick={() => handleDeleteAlert(alert.id)}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition-colors"
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
                           title="Delete alert"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -580,11 +580,11 @@ export default function AlertsPage() {
       </div>
 
       {/* Persistent Notification Inbox (Phase 2 Milestone 5) */}
-      <div className="rounded-xl bg-fintech-card border border-fintech-border p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-fintech-border/70 pb-3">
+      <div className="rounded-xl bg-white border border-slate-200 shadow-sm p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
           <div className="flex items-center gap-2">
-            <Bell className="w-4 h-4 text-blue-400" />
-            <h2 className="text-sm font-bold font-mono text-white">
+            <Bell className="w-4 h-4 text-blue-600" />
+            <h2 className="text-sm font-bold font-mono text-slate-900">
               NOTIFICATION CENTER INBOX
             </h2>
             <Badge variant={unreadCount > 0 ? 'bullish' : 'neutral'} size="xs" mono>
@@ -606,7 +606,7 @@ export default function AlertsPage() {
         </div>
 
         {notifications.length === 0 ? (
-          <p className="text-xs font-mono text-slate-400">
+          <p className="text-xs font-mono text-slate-500">
             No triggered alert notifications recorded yet.
           </p>
         ) : (
@@ -616,8 +616,8 @@ export default function AlertsPage() {
                 key={notif.id}
                 className={`p-3 rounded-xl border flex flex-wrap items-center justify-between gap-3 ${
                   notif.isRead
-                    ? 'bg-slate-900/40 border-fintech-border/50 text-slate-400'
-                    : 'bg-blue-500/5 border-blue-500/30 text-slate-100'
+                    ? 'bg-slate-50 border-slate-200 text-slate-600'
+                    : 'bg-blue-50 border-blue-200 text-slate-900'
                 }`}
               >
                 <div className="space-y-0.5 min-w-0">

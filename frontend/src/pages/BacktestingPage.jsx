@@ -136,14 +136,14 @@ export default function BacktestingPage() {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-xl bg-purple-500/10 border border-purple-500/30 text-purple-400">
+          <div className="p-2.5 rounded-xl bg-purple-50 border border-purple-200 text-purple-600">
             <LineChartIcon className="w-6 h-6" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold text-white tracking-tight">
+            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
               Walk-Forward Strategy Backtesting
             </h1>
-            <p className="text-sm text-fintech-muted">
+            <p className="text-sm text-slate-500">
               Causal T+1 open execution engine with NSE/BSE brokerage, STT, slippage, and drawdown telemetry.
             </p>
           </div>
@@ -156,20 +156,20 @@ export default function BacktestingPage() {
       </div>
 
       {/* Simulation Configuration Form */}
-      <Card className="p-5 bg-fintech-card border border-fintech-border">
+      <Card className="p-5 bg-white border border-slate-200">
         <form onSubmit={handleRunBacktest} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="relative">
-              <label className="block text-xs font-mono text-slate-400 mb-1">EQUITY SYMBOL</label>
+              <label className="block text-xs font-mono text-slate-500 mb-1">EQUITY SYMBOL</label>
               <input
                 type="text"
                 value={symbol}
                 onChange={(e) => handleSymbolChange(e.target.value)}
                 required
-                className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-fintech-border text-sm text-white font-mono"
+                className="w-full px-3 py-2 rounded-lg bg-white border border-slate-300 text-sm text-slate-900 font-mono focus:outline-none focus:border-blue-500"
               />
               {stockSuggestions.length > 0 && (
-                <div className="absolute z-20 left-0 right-0 mt-1 rounded-lg bg-slate-900 border border-fintech-border shadow-xl">
+                <div className="absolute z-20 left-0 right-0 mt-1 rounded-lg bg-white border border-slate-200 shadow-lg overflow-hidden">
                   {stockSuggestions.map((s) => (
                     <button
                       key={s.id}
@@ -178,7 +178,7 @@ export default function BacktestingPage() {
                         setSymbol(s.symbol);
                         setStockSuggestions([]);
                       }}
-                      className="w-full px-3 py-1.5 text-left text-xs font-mono text-slate-200 hover:bg-slate-800"
+                      className="w-full px-3 py-1.5 text-left text-xs font-mono text-slate-700 hover:bg-slate-50 border-b border-slate-100 last:border-b-0"
                     >
                       {s.symbol} — {s.companyName}
                     </button>
@@ -188,11 +188,11 @@ export default function BacktestingPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-mono text-slate-400 mb-1">STRATEGY RULE</label>
+              <label className="block text-xs font-mono text-slate-500 mb-1">STRATEGY RULE</label>
               <select
                 value={strategy}
                 onChange={(e) => setStrategy(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-fintech-border text-sm text-white"
+                className="w-full px-3 py-2 rounded-lg bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:border-blue-500"
               >
                 {STRATEGY_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -203,39 +203,39 @@ export default function BacktestingPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-mono text-slate-400 mb-1">START DATE</label>
+              <label className="block text-xs font-mono text-slate-500 mb-1">START DATE</label>
               <input
                 type="date"
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-fintech-border text-sm text-white font-mono"
+                className="w-full px-3 py-2 rounded-lg bg-white border border-slate-300 text-sm text-slate-900 font-mono focus:outline-none focus:border-blue-500"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-mono text-slate-400 mb-1">END DATE (PRE-QUARANTINE)</label>
+              <label className="block text-xs font-mono text-slate-500 mb-1">END DATE (PRE-QUARANTINE)</label>
               <input
                 type="date"
                 value={endDate}
                 onChange={(e) => setEndDate(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-fintech-border text-sm text-white font-mono"
+                className="w-full px-3 py-2 rounded-lg bg-white border border-slate-300 text-sm text-slate-900 font-mono focus:outline-none focus:border-blue-500"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-mono text-slate-400 mb-1">INITIAL CAPITAL (₹)</label>
+              <label className="block text-xs font-mono text-slate-500 mb-1">INITIAL CAPITAL (₹)</label>
               <input
                 type="number"
                 min="1000"
                 step="1000"
                 value={initialCapital}
                 onChange={(e) => setInitialCapital(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-fintech-border text-sm text-white font-mono"
+                className="w-full px-3 py-2 rounded-lg bg-white border border-slate-300 text-sm text-slate-900 font-mono focus:outline-none focus:border-blue-500"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-mono text-slate-400 mb-1">
+              <label className="block text-xs font-mono text-slate-500 mb-1">
                 POSITION SIZE (%) / SL (%) / TP (%)
               </label>
               <div className="grid grid-cols-3 gap-1.5">
@@ -246,7 +246,7 @@ export default function BacktestingPage() {
                   value={positionSizePct}
                   onChange={(e) => setPositionSizePct(e.target.value)}
                   title="Position Size %"
-                  className="px-2 py-2 rounded-lg bg-slate-900 border border-fintech-border text-xs text-white font-mono"
+                  className="px-2 py-2 rounded-lg bg-white border border-slate-300 text-xs text-slate-900 font-mono focus:outline-none focus:border-blue-500"
                 />
                 <input
                   type="number"
@@ -255,7 +255,7 @@ export default function BacktestingPage() {
                   value={stopLossPct}
                   onChange={(e) => setStopLossPct(e.target.value)}
                   title="Stop Loss %"
-                  className="px-2 py-2 rounded-lg bg-slate-900 border border-fintech-border text-xs text-white font-mono"
+                  className="px-2 py-2 rounded-lg bg-white border border-slate-300 text-xs text-slate-900 font-mono focus:outline-none focus:border-blue-500"
                 />
                 <input
                   type="number"
@@ -264,13 +264,13 @@ export default function BacktestingPage() {
                   value={takeProfitPct}
                   onChange={(e) => setTakeProfitPct(e.target.value)}
                   title="Take Profit %"
-                  className="px-2 py-2 rounded-lg bg-slate-900 border border-fintech-border text-xs text-white font-mono"
+                  className="px-2 py-2 rounded-lg bg-white border border-slate-300 text-xs text-slate-900 font-mono focus:outline-none focus:border-blue-500"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-mono text-slate-400 mb-1">
+              <label className="block text-xs font-mono text-slate-500 mb-1">
                 SLIPPAGE / BROKERAGE / STT (BPS)
               </label>
               <div className="grid grid-cols-3 gap-1.5">
@@ -280,7 +280,7 @@ export default function BacktestingPage() {
                   value={slippageBps}
                   onChange={(e) => setSlippageBps(e.target.value)}
                   title="Slippage bps"
-                  className="px-2 py-2 rounded-lg bg-slate-900 border border-fintech-border text-xs text-white font-mono"
+                  className="px-2 py-2 rounded-lg bg-white border border-slate-300 text-xs text-slate-900 font-mono focus:outline-none focus:border-blue-500"
                 />
                 <input
                   type="number"
@@ -288,7 +288,7 @@ export default function BacktestingPage() {
                   value={brokerageBps}
                   onChange={(e) => setBrokerageBps(e.target.value)}
                   title="Brokerage bps"
-                  className="px-2 py-2 rounded-lg bg-slate-900 border border-fintech-border text-xs text-white font-mono"
+                  className="px-2 py-2 rounded-lg bg-white border border-slate-300 text-xs text-slate-900 font-mono focus:outline-none focus:border-blue-500"
                 />
                 <input
                   type="number"
@@ -296,7 +296,7 @@ export default function BacktestingPage() {
                   value={sttBps}
                   onChange={(e) => setSttBps(e.target.value)}
                   title="STT bps"
-                  className="px-2 py-2 rounded-lg bg-slate-900 border border-fintech-border text-xs text-white font-mono"
+                  className="px-2 py-2 rounded-lg bg-white border border-slate-300 text-xs text-slate-900 font-mono focus:outline-none focus:border-blue-500"
                 />
               </div>
             </div>
@@ -312,7 +312,7 @@ export default function BacktestingPage() {
       </Card>
 
       {error && (
-        <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-sm flex items-center gap-2">
+        <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm flex items-center gap-2">
           <AlertTriangle className="w-4 h-4 shrink-0" />
           <span>{error}</span>
         </div>
@@ -323,15 +323,15 @@ export default function BacktestingPage() {
         <div className="space-y-6">
           <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
             {[
-              { label: 'FINAL EQUITY', value: formatCurrency(activeRun.finalEquity), tone: 'text-white' },
+              { label: 'FINAL EQUITY', value: formatCurrency(activeRun.finalEquity), tone: 'text-slate-900' },
               {
                 label: 'TOTAL RETURN',
                 value: `${Number(activeRun.totalReturnPct).toFixed(2)}%`,
-                tone: Number(activeRun.totalReturnPct) >= 0 ? 'text-emerald-400' : 'text-rose-400',
+                tone: Number(activeRun.totalReturnPct) >= 0 ? 'text-emerald-600' : 'text-rose-600',
               },
-              { label: 'SHARPE RATIO', value: Number(activeRun.sharpeRatio).toFixed(2), tone: 'text-cyan-400' },
-              { label: 'MAX DRAWDOWN', value: `${Number(activeRun.maxDrawdownPct).toFixed(2)}%`, tone: 'text-rose-400' },
-              { label: 'WIN RATE', value: `${Number(activeRun.winRatePct).toFixed(1)}%`, tone: 'text-slate-100' },
+              { label: 'SHARPE RATIO', value: Number(activeRun.sharpeRatio).toFixed(2), tone: 'text-cyan-700' },
+              { label: 'MAX DRAWDOWN', value: `${Number(activeRun.maxDrawdownPct).toFixed(2)}%`, tone: 'text-rose-600' },
+              { label: 'WIN RATE', value: `${Number(activeRun.winRatePct).toFixed(1)}%`, tone: 'text-slate-900' },
               {
                 label: 'PROFIT FACTOR',
                 value:
@@ -340,35 +340,35 @@ export default function BacktestingPage() {
                     : activeRun.metrics?.profit_factor_status === 'UNDEFINED_NO_LOSSES'
                       ? '∞ (No Losses)'
                       : 'N/A',
-                tone: 'text-slate-100',
+                tone: 'text-slate-900',
               },
-              { label: 'TOTAL COSTS', value: formatCurrency(activeRun.totalTransactionCosts), tone: 'text-amber-400' },
+              { label: 'TOTAL COSTS', value: formatCurrency(activeRun.totalTransactionCosts), tone: 'text-amber-700' },
               {
                 label: activeRun.benchmarkSymbol || 'NIFTY 50',
                 value:
                   activeRun.benchmarkReturnPct !== null && activeRun.benchmarkReturnPct !== undefined
                     ? `${Number(activeRun.benchmarkReturnPct).toFixed(2)}%`
                     : 'UNAVAILABLE',
-                tone: 'text-slate-300',
+                tone: 'text-slate-700',
               },
             ].map((kpi) => (
-              <Card key={kpi.label} className="p-3 bg-fintech-card border border-fintech-border">
-                <span className="text-[10px] font-mono text-slate-400 block">{kpi.label}</span>
+              <Card key={kpi.label} className="p-3 bg-white border border-slate-200">
+                <span className="text-[10px] font-mono text-slate-500 block">{kpi.label}</span>
                 <span className={`text-sm font-bold font-mono ${kpi.tone}`}>{kpi.value}</span>
               </Card>
             ))}
           </div>
 
           {/* Equity Curve Chart */}
-          <Card className="p-5 bg-fintech-card border border-fintech-border space-y-3">
+          <Card className="p-5 bg-white border border-slate-200 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <TrendingUp className="w-4 h-4 text-emerald-400" />
-                <h2 className="text-sm font-bold font-mono text-white">
+                <TrendingUp className="w-4 h-4 text-emerald-600" />
+                <h2 className="text-sm font-bold font-mono text-slate-900">
                   EQUITY CURVE ({activeRun.symbol} • {activeRun.strategy})
                 </h2>
               </div>
-              <span className="text-xs font-mono text-slate-400">
+              <span className="text-xs font-mono text-slate-500">
                 {String(activeRun.startDate).slice(0, 10)} → {String(activeRun.endDate).slice(0, 10)}
               </span>
             </div>
@@ -376,30 +376,35 @@ export default function BacktestingPage() {
             <div className="h-64 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={curveData}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                  <XAxis dataKey="date" stroke="#64748b" tick={{ fontSize: 10 }} />
-                  <YAxis stroke="#64748b" tick={{ fontSize: 10 }} domain={['auto', 'auto']} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                  <XAxis dataKey="date" stroke="#CBD5E1" tick={{ fontSize: 10, fill: '#64748B' }} />
+                  <YAxis stroke="#CBD5E1" tick={{ fontSize: 10, fill: '#64748B' }} domain={['auto', 'auto']} />
                   <Tooltip
                     contentStyle={{
-                      backgroundColor: '#0f172a',
-                      borderColor: '#334155',
+                      backgroundColor: '#FFFFFF',
+                      borderColor: '#E2E8F0',
+                      borderRadius: '8px',
+                      color: '#172033',
                       fontSize: '12px',
+                      boxShadow: '0 4px 12px rgba(15, 23, 42, 0.08)',
                     }}
                   />
                   <Area
                     type="monotone"
                     dataKey="equity"
                     name="Portfolio Equity (₹)"
-                    stroke="#10b981"
-                    fill="#10b981"
-                    fillOpacity={0.18}
+                    stroke="#16A34A"
+                    strokeWidth={2}
+                    fill="#16A34A"
+                    fillOpacity={0.14}
                   />
                   {curveData.some((d) => d.benchmark !== null) && (
                     <Line
                       type="monotone"
                       dataKey="benchmark"
                       name="NIFTY 50 Normalized"
-                      stroke="#60a5fa"
+                      stroke="#2563EB"
+                      strokeWidth={1.75}
                       dot={false}
                     />
                   )}
@@ -409,9 +414,9 @@ export default function BacktestingPage() {
           </Card>
 
           {/* Trade Ledger */}
-          <Card className="p-5 bg-fintech-card border border-fintech-border space-y-3">
+          <Card className="p-5 bg-white border border-slate-200 space-y-3">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-bold font-mono text-white">
+              <h2 className="text-sm font-bold font-mono text-slate-900">
                 EXECUTION TRADE LEDGER ({trades.length} TRADES)
               </h2>
               <Badge variant="neutral" size="xs" mono>
@@ -420,14 +425,14 @@ export default function BacktestingPage() {
             </div>
 
             {trades.length === 0 ? (
-              <p className="text-xs text-slate-400 font-mono">
+              <p className="text-xs text-slate-500 font-mono">
                 No completed signal triggers occurred in the selected window.
               </p>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs font-mono border-collapse">
                   <thead>
-                    <tr className="border-b border-fintech-border text-slate-400">
+                    <tr className="border-b border-slate-200 bg-slate-50 text-slate-500">
                       <th className="py-2 pr-3">#</th>
                       <th className="py-2 pr-3">ENTRY</th>
                       <th className="py-2 pr-3">EXIT</th>
@@ -443,21 +448,21 @@ export default function BacktestingPage() {
                     {trades.map((tr) => {
                       const net = Number(tr.net_pnl ?? tr.netPnl ?? 0);
                       return (
-                        <tr key={tr.trade_number} className="border-b border-fintech-border/40 text-slate-200">
+                        <tr key={tr.trade_number} className="border-b border-slate-100 text-slate-800 hover:bg-slate-50">
                           <td className="py-2 pr-3">{tr.trade_number}</td>
                           <td className="py-2 pr-3">{String(tr.entry_timestamp || '').slice(0, 10)}</td>
                           <td className="py-2 pr-3">{String(tr.exit_timestamp || '').slice(0, 10)}</td>
                           <td className="py-2 pr-3">{tr.quantity}</td>
                           <td className="py-2 pr-3">{Number(tr.entry_price).toFixed(2)}</td>
                           <td className="py-2 pr-3">{Number(tr.exit_price).toFixed(2)}</td>
-                          <td className="py-2 pr-3 text-amber-300">
+                          <td className="py-2 pr-3 text-amber-700">
                             {Number(tr.transaction_costs).toFixed(2)}
                           </td>
-                          <td className={`py-2 pr-3 font-bold ${net >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                          <td className={`py-2 pr-3 font-bold ${net >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
                             {net >= 0 ? '+' : ''}
                             {net.toFixed(2)} ({Number(tr.return_pct).toFixed(2)}%)
                           </td>
-                          <td className="py-2 text-slate-400">{tr.exit_reason}</td>
+                          <td className="py-2 text-slate-500">{tr.exit_reason}</td>
                         </tr>
                       );
                     })}
@@ -470,11 +475,11 @@ export default function BacktestingPage() {
       ) : null}
 
       {/* Persisted Backtest History */}
-      <Card className="p-5 bg-fintech-card border border-fintech-border space-y-3">
+      <Card className="p-5 bg-white border border-slate-200 space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <History className="w-4 h-4 text-slate-400" />
-            <h2 className="text-sm font-bold font-mono text-white">RECENT BACKTEST RUNS</h2>
+            <History className="w-4 h-4 text-slate-500" />
+            <h2 className="text-sm font-bold font-mono text-slate-900">RECENT BACKTEST RUNS</h2>
           </div>
           <Button variant="outline" size="xs" onClick={loadRuns} disabled={loadingRuns}>
             <RefreshCw className="w-3 h-3 mr-1" /> Refresh
@@ -482,7 +487,7 @@ export default function BacktestingPage() {
         </div>
 
         {runs.length === 0 ? (
-          <p className="text-xs text-fintech-muted">No persisted backtest runs yet.</p>
+          <p className="text-xs text-slate-500">No persisted backtest runs yet.</p>
         ) : (
           <div className="space-y-2">
             {runs.map((r) => (
@@ -492,25 +497,25 @@ export default function BacktestingPage() {
                 onClick={() => setActiveRun(r)}
                 className={`w-full p-3 rounded-xl border text-left flex flex-wrap items-center justify-between gap-2 transition-colors ${
                   activeRun?.id === r.id
-                    ? 'bg-slate-800/90 border-blue-500/50'
-                    : 'bg-slate-900/60 border-fintech-border/70 hover:bg-slate-800/50'
+                    ? 'bg-blue-50 border-blue-300'
+                    : 'bg-slate-50 border-slate-200 hover:bg-slate-100/70'
                 }`}
               >
                 <div className="flex items-center gap-2.5 text-xs font-mono">
-                  <span className="font-bold text-white">{r.symbol || r.stockId}</span>
+                  <span className="font-bold text-slate-900">{r.symbol || r.stockId}</span>
                   <Badge variant="neutral" size="xs" mono>
                     {r.strategy}
                   </Badge>
-                  <span className="text-slate-400">
+                  <span className="text-slate-500">
                     {String(r.startDate).slice(0, 10)} → {String(r.endDate).slice(0, 10)}
                   </span>
                 </div>
                 <div className="flex items-center gap-4 text-xs font-mono">
-                  <span className={Number(r.totalReturnPct) >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
+                  <span className={Number(r.totalReturnPct) >= 0 ? 'text-emerald-600 font-semibold' : 'text-rose-600 font-semibold'}>
                     {Number(r.totalReturnPct) >= 0 ? '+' : ''}
                     {Number(r.totalReturnPct).toFixed(2)}%
                   </span>
-                  <span className="text-slate-400">Sharpe {Number(r.sharpeRatio).toFixed(2)}</span>
+                  <span className="text-slate-500">Sharpe {Number(r.sharpeRatio).toFixed(2)}</span>
                 </div>
               </button>
             ))}

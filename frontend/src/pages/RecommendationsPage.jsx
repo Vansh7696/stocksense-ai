@@ -34,10 +34,10 @@ function getActionVariant(action) {
 }
 
 function getActionColor(action) {
-  if (action === 'BUY') return 'text-emerald-400';
-  if (action === 'SELL') return 'text-rose-400';
-  if (action === 'HOLD') return 'text-amber-400';
-  return 'text-slate-400';
+  if (action === 'BUY') return 'text-emerald-600';
+  if (action === 'SELL') return 'text-rose-600';
+  if (action === 'HOLD') return 'text-amber-600';
+  return 'text-slate-500';
 }
 
 export default function RecommendationsPage() {
@@ -118,14 +118,14 @@ export default function RecommendationsPage() {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400">
+          <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-600">
             <BrainCircuit className="w-6 h-6" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold text-white tracking-tight">
+            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
               AI Explainable Recommendations
             </h1>
-            <p className="text-sm text-fintech-muted">
+            <p className="text-sm text-slate-500">
               Unified signal synthesis combining ML directional inference, technical structure, sentiment & risk filters.
             </p>
           </div>
@@ -138,32 +138,32 @@ export default function RecommendationsPage() {
       </div>
 
       {/* Research Disclaimer */}
-      <div className="p-3.5 rounded-xl bg-slate-900/70 border border-slate-700/80 flex items-start gap-2.5 text-xs text-slate-300">
-        <Info className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
+      <div className="p-3.5 rounded-xl bg-blue-50/70 border border-blue-200 flex items-start gap-2.5 text-xs text-slate-700">
+        <Info className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
         <span>{disclaimer}</span>
       </div>
 
       {/* Summary KPI Bar */}
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
         {[
-          { label: 'TOTAL', value: summary.total ?? 0, tone: 'text-white' },
-          { label: 'BUY', value: summary.BUY ?? 0, tone: 'text-emerald-400' },
-          { label: 'HOLD', value: summary.HOLD ?? 0, tone: 'text-amber-400' },
-          { label: 'SELL', value: summary.SELL ?? 0, tone: 'text-rose-400' },
-          { label: 'NO SIGNAL', value: summary.NO_SIGNAL ?? 0, tone: 'text-slate-400' },
+          { label: 'TOTAL', value: summary.total ?? 0, tone: 'text-slate-900' },
+          { label: 'BUY', value: summary.BUY ?? 0, tone: 'text-emerald-600' },
+          { label: 'HOLD', value: summary.HOLD ?? 0, tone: 'text-amber-600' },
+          { label: 'SELL', value: summary.SELL ?? 0, tone: 'text-rose-600' },
+          { label: 'NO SIGNAL', value: summary.NO_SIGNAL ?? 0, tone: 'text-slate-500' },
         ].map((item) => (
-          <Card key={item.label} className="p-3.5 bg-fintech-card border border-fintech-border">
-            <span className="text-[11px] font-mono text-slate-400 block">{item.label}</span>
+          <Card key={item.label} className="p-3.5 bg-white border border-slate-200">
+            <span className="text-[11px] font-mono text-slate-500 block">{item.label}</span>
             <span className={`text-xl font-bold font-mono ${item.tone}`}>{item.value}</span>
           </Card>
         ))}
       </div>
 
       {/* Controls: Horizon, Action Filter, and On-Demand Evaluation */}
-      <Card className="p-4 bg-fintech-card border border-fintech-border space-y-4">
+      <Card className="p-4 bg-white border border-slate-200 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-mono text-slate-400 mr-1">HORIZON:</span>
+            <span className="text-xs font-mono text-slate-500 mr-1">HORIZON:</span>
             {HORIZON_OPTIONS.map((opt) => (
               <button
                 key={opt.value}
@@ -171,8 +171,8 @@ export default function RecommendationsPage() {
                 onClick={() => setHorizon(opt.value)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-mono transition-colors border ${
                   horizon === opt.value
-                    ? 'bg-blue-600/20 border-blue-500/50 text-blue-300 font-semibold'
-                    : 'bg-slate-900/60 border-fintech-border text-slate-400 hover:text-white'
+                    ? 'bg-blue-50 border-blue-200 text-blue-700 font-semibold'
+                    : 'bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-900'
                 }`}
               >
                 {opt.label}
@@ -181,7 +181,7 @@ export default function RecommendationsPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-mono text-slate-400 mr-1">ACTION:</span>
+            <span className="text-xs font-mono text-slate-500 mr-1">ACTION:</span>
             {ACTION_FILTERS.map((act) => (
               <button
                 key={act}
@@ -189,8 +189,8 @@ export default function RecommendationsPage() {
                 onClick={() => setActionFilter(act)}
                 className={`px-2.5 py-1 rounded-lg text-xs font-mono transition-colors border ${
                   actionFilter === act
-                    ? 'bg-slate-700 border-slate-500 text-white font-semibold'
-                    : 'bg-slate-900/60 border-fintech-border text-slate-400 hover:text-white'
+                    ? 'bg-slate-900 border-slate-900 text-white font-semibold'
+                    : 'bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-900'
                 }`}
               >
                 {act}
@@ -201,32 +201,32 @@ export default function RecommendationsPage() {
 
         {/* Search stock to synthesize on demand */}
         <div className="relative max-w-md">
-          <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-900/80 border border-fintech-border">
+          <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-white border border-slate-300 focus-within:border-blue-500">
             <Search className="w-4 h-4 text-slate-400" />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Evaluate stock symbol (e.g. RELIANCE, TCS)..."
-              className="w-full bg-transparent text-sm text-white placeholder-slate-500 focus:outline-none"
+              className="w-full bg-transparent text-sm text-slate-900 placeholder-slate-400 focus:outline-none"
             />
           </div>
 
           {searchResults.length > 0 && (
-            <div className="absolute z-20 left-0 right-0 mt-1 rounded-xl bg-slate-900 border border-fintech-border shadow-xl overflow-hidden">
+            <div className="absolute z-20 left-0 right-0 mt-1 rounded-xl bg-white border border-slate-200 shadow-lg overflow-hidden">
               {searchResults.map((stock) => (
                 <button
                   key={stock.id}
                   type="button"
                   disabled={evaluatingId === stock.id}
                   onClick={() => handleEvaluateStock(stock)}
-                  className="w-full px-3.5 py-2.5 flex items-center justify-between text-left hover:bg-slate-800/80 transition-colors border-b border-fintech-border/50 last:border-b-0"
+                  className="w-full px-3.5 py-2.5 flex items-center justify-between text-left hover:bg-slate-50 transition-colors border-b border-slate-100 last:border-b-0"
                 >
                   <div>
-                    <span className="text-sm font-mono font-bold text-white">{stock.symbol}</span>
-                    <span className="text-xs text-slate-400 ml-2">{stock.companyName}</span>
+                    <span className="text-sm font-mono font-bold text-slate-900">{stock.symbol}</span>
+                    <span className="text-xs text-slate-500 ml-2">{stock.companyName}</span>
                   </div>
-                  <span className="text-xs font-mono text-blue-400">
+                  <span className="text-xs font-mono text-blue-600">
                     {evaluatingId === stock.id ? 'Running...' : 'Evaluate →'}
                   </span>
                 </button>
@@ -236,12 +236,12 @@ export default function RecommendationsPage() {
         </div>
 
         {evalMessage && (
-          <p className="text-xs font-mono text-emerald-400">{evalMessage}</p>
+          <p className="text-xs font-mono text-emerald-600">{evalMessage}</p>
         )}
       </Card>
 
       {error && (
-        <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-sm flex items-center gap-2">
+        <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm flex items-center gap-2">
           <AlertTriangle className="w-4 h-4 shrink-0" />
           <span>{error}</span>
         </div>
@@ -251,14 +251,14 @@ export default function RecommendationsPage() {
       {loading ? (
         <div className="grid grid-cols-1 gap-4">
           {[1, 2].map((i) => (
-            <Card key={i} className="p-5 h-36 bg-fintech-card border border-fintech-border animate-pulse" />
+            <Card key={i} className="p-5 h-36 bg-white border border-slate-200 animate-pulse" />
           ))}
         </div>
       ) : recommendations.length === 0 ? (
-        <Card className="p-8 bg-fintech-card border border-fintech-border text-center space-y-2">
-          <Sparkles className="w-8 h-8 text-slate-500 mx-auto" />
-          <h2 className="text-base font-semibold text-white">No Persisted Recommendations Yet</h2>
-          <p className="text-sm text-fintech-muted max-w-md mx-auto">
+        <Card className="p-8 bg-white border border-slate-200 text-center space-y-2">
+          <Sparkles className="w-8 h-8 text-slate-400 mx-auto" />
+          <h2 className="text-base font-semibold text-slate-900">No Persisted Recommendations Yet</h2>
+          <p className="text-sm text-slate-500 max-w-md mx-auto">
             Use the symbol search box above to run live multi-factor recommendation synthesis for any tracked equity.
           </p>
         </Card>
@@ -271,14 +271,14 @@ export default function RecommendationsPage() {
             return (
               <Card
                 key={rec.id}
-                className="p-5 bg-fintech-card border border-fintech-border space-y-4"
+                className="p-5 bg-white border border-slate-200 space-y-4"
               >
-                <div className="flex flex-wrap items-start justify-between gap-4 border-b border-fintech-border/70 pb-3">
+                <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-3">
                   <div className="space-y-1">
                     <div className="flex items-center gap-2.5 flex-wrap">
                       <Link
                         to={`/stocks/${rec.symbol}?exchange=${rec.exchange || 'NSE'}`}
-                        className="text-lg font-bold font-mono text-white hover:text-blue-400 inline-flex items-center gap-1"
+                        className="text-lg font-bold font-mono text-slate-900 hover:text-blue-600 inline-flex items-center gap-1"
                       >
                         {rec.symbol || rec.stockId}
                         <ArrowUpRight className="w-4 h-4" />
@@ -297,7 +297,7 @@ export default function RecommendationsPage() {
                         {rec.dataFreshness}
                       </Badge>
                     </div>
-                    <p className="text-xs text-fintech-muted">
+                    <p className="text-xs text-slate-500">
                       {rec.companyName} ({rec.exchange || 'NSE'}) • Model:{' '}
                       <span className="font-mono">{rec.modelManifestVersion || 'N/A'}</span>
                     </p>
@@ -305,14 +305,14 @@ export default function RecommendationsPage() {
 
                   <div className="flex items-center gap-5 font-mono text-right">
                     <div>
-                      <span className="text-[10px] text-slate-400 block">CONVICTION</span>
+                      <span className="text-[10px] text-slate-500 block">CONVICTION</span>
                       <span className={`text-base font-bold ${getActionColor(rec.action)}`}>
                         {(Number(rec.confidence || 0) * 100).toFixed(1)}%
                       </span>
                     </div>
                     <div>
-                      <span className="text-[10px] text-slate-400 block">COMPOSITE SCORE</span>
-                      <span className="text-base font-bold text-slate-100">
+                      <span className="text-[10px] text-slate-500 block">COMPOSITE SCORE</span>
+                      <span className="text-base font-bold text-slate-900">
                         {Number(rec.compositeScore || 0) >= 0 ? '+' : ''}
                         {Number(rec.compositeScore || 0).toFixed(2)}
                       </span>
@@ -321,16 +321,16 @@ export default function RecommendationsPage() {
                 </div>
 
                 {/* Rationale */}
-                <p className="text-sm text-slate-200 leading-relaxed">{rec.rationale}</p>
+                <p className="text-sm text-slate-700 leading-relaxed">{rec.rationale}</p>
 
                 {/* Contradictions / Risk Guards */}
                 {contradictions.length > 0 && (
-                  <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-1.5">
-                    <div className="flex items-center gap-1.5 text-xs font-mono font-bold text-amber-300">
-                      <ShieldAlert className="w-4 h-4" />
+                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-1.5">
+                    <div className="flex items-center gap-1.5 text-xs font-mono font-bold text-amber-800">
+                      <ShieldAlert className="w-4 h-4 text-amber-600" />
                       SIGNAL CONTRADICTIONS / GATES ({contradictions.length})
                     </div>
-                    <ul className="space-y-1 text-xs text-amber-200/90">
+                    <ul className="space-y-1 text-xs text-amber-900">
                       {contradictions.map((c, idx) => (
                         <li key={idx}>
                           <span className="font-mono font-semibold">[{c.code}]</span> {c.message}
@@ -342,9 +342,9 @@ export default function RecommendationsPage() {
 
                 {/* Factor Pillars */}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs font-mono">
-                  <div className="p-3 rounded-lg bg-slate-900/60 border border-fintech-border/70 space-y-1">
-                    <span className="text-slate-400 block">ML QUANTITATIVE EDGE</span>
-                    <span className="text-slate-100 font-semibold">
+                  <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-1">
+                    <span className="text-slate-500 block">ML QUANTITATIVE EDGE</span>
+                    <span className="text-slate-900 font-semibold">
                       {rec.factors?.ml?.predictedLabel || 'N/A'} (
                       {rec.factors?.ml?.directionalEdge !== undefined
                         ? `${(rec.factors.ml.directionalEdge * 100).toFixed(1)}% edge`
@@ -352,9 +352,9 @@ export default function RecommendationsPage() {
                       )
                     </span>
                   </div>
-                  <div className="p-3 rounded-lg bg-slate-900/60 border border-fintech-border/70 space-y-1">
-                    <span className="text-slate-400 block">TECHNICAL STRUCTURE</span>
-                    <span className="text-slate-100 font-semibold">
+                  <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-1">
+                    <span className="text-slate-500 block">TECHNICAL STRUCTURE</span>
+                    <span className="text-slate-900 font-semibold">
                       {rec.factors?.technical?.stance || 'NEUTRAL'} (Score:{' '}
                       {rec.technicalScore !== null && rec.technicalScore !== undefined
                         ? rec.technicalScore
@@ -362,9 +362,9 @@ export default function RecommendationsPage() {
                       )
                     </span>
                   </div>
-                  <div className="p-3 rounded-lg bg-slate-900/60 border border-fintech-border/70 space-y-1">
-                    <span className="text-slate-400 block">NEWS SENTIMENT</span>
-                    <span className="text-slate-100 font-semibold">
+                  <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-1">
+                    <span className="text-slate-500 block">NEWS SENTIMENT</span>
+                    <span className="text-slate-900 font-semibold">
                       {rec.sentimentPolarity !== null && rec.sentimentPolarity !== undefined
                         ? `${rec.sentimentPolarity.toFixed(2)} (${rec.factors?.sentiment?.sampleCount || 0} articles)`
                         : 'UNAVAILABLE'}
@@ -375,11 +375,11 @@ export default function RecommendationsPage() {
                 {/* Top Feature Attributions */}
                 {topAttrs.length > 0 && (
                   <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                    <span className="text-[11px] font-mono text-slate-400 mr-1">TOP DRIVERS:</span>
+                    <span className="text-[11px] font-mono text-slate-500 mr-1">TOP DRIVERS:</span>
                     {topAttrs.map((attr, idx) => (
                       <span
                         key={idx}
-                        className="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-[11px] font-mono text-slate-300"
+                        className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-[11px] font-mono text-slate-700"
                       >
                         {attr.displayName || attr.display_name || attr.feature} (
                         {Number(attr.contribution || 0) >= 0 ? '+' : ''}

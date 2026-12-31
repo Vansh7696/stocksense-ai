@@ -13,9 +13,14 @@ import {
   isTradingDay,
   getExchangeHoliday,
   getLatestExpectedCompletedTradingDay,
+  isIntradaySessionComplete,
   toKolkataDateString,
 } from '../utils/tradingCalendar.js';
 import { AppError } from '../middleware/errorHandler.js';
+import {
+  resolveCanonicalIntervalOrThrow,
+  isIntradayInterval,
+} from '../utils/intervals.js';
 import logger from '../utils/logger.js';
 
 export const MARKET_DATA_QUEUE_NAME = 'stocksense-market-data-ingestion';
@@ -26,20 +31,8 @@ export const DEFAULT_DAILY_SYNC_TIMEZONE = 'Asia/Kolkata';
 const TERMINAL_JOB_STATES = new Set(['completed', 'failed']);
 const MAX_JOB_RUN_SUFFIX = 100;
 
-const INTERVAL_ALIAS_MAP = {
-  day: '1D',
-  daily: '1D',
-  '1d': '1D',
-  week: '1W',
-  '1w': '1W',
-  month: '1M',
-  '1m': '1m',
-};
-
 export function normalizeIngestionInterval(interval = '1D') {
-  const raw = String(interval || '1D').trim();
-  if (raw === '1M') return '1M';
-  return INTERVAL_ALIAS_MAP[raw.toLowerCase()] || raw;
+  return resolveCanonicalIntervalOrThrow(interval);
 }
 
 export function normalizeAndValidateExchange(exchange = 'NSE') {
@@ -436,7 +429,17 @@ export function buildMarketDataProcessor({
             orderBy: { timestamp: 'desc' },
             select: { timestamp: true },
           });
-          if (!latestRow || toKolkataDateString(latestRow.timestamp) < expectedTradingDay) {
+          const rowBehind = !latestRow || (
+            isIntradayInterval(normalizedInterval)
+              ? !isIntradaySessionComplete({
+                  latestTimestamp: latestRow.timestamp,
+                  interval: normalizedInterval,
+                  targetDateStr: expectedTradingDay,
+                  now,
+                })
+              : toKolkataDateString(latestRow.timestamp) < expectedTradingDay
+          );
+          if (rowBehind) {
             lagDetected = true;
             break;
           }

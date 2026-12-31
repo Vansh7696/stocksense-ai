@@ -52,6 +52,7 @@ export const INTERVAL_TO_V3_MAP = {
   '15m': { unit: UPSTOX_UNITS.MINUTES, interval: '15', maxSpanDays: 30 },
   '30m': { unit: UPSTOX_UNITS.MINUTES, interval: '30', maxSpanDays: 90 },
   '1h': { unit: UPSTOX_UNITS.HOURS, interval: '1', maxSpanDays: 90 },
+  '1H': { unit: UPSTOX_UNITS.HOURS, interval: '1', maxSpanDays: 90 },
   '60m': { unit: UPSTOX_UNITS.HOURS, interval: '1', maxSpanDays: 90 },
   '1D': { unit: UPSTOX_UNITS.DAYS, interval: '1', maxSpanDays: 365 },
   '1d': { unit: UPSTOX_UNITS.DAYS, interval: '1', maxSpanDays: 365 },

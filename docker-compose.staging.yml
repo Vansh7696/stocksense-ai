@@ -1,0 +1,206 @@
+# StockSense AI — Dedicated Staging Multi-Container Orchestration (Phase 3 Post-Merge)
+# Preserves development docker-compose.yml untouched.
+# Isolated staging database, Redis, networks, volumes, and mandatory non-default credentials.
+# Ordered startup: postgres & redis -> ml-service -> backend -> worker -> frontend
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: stocksense-postgres-staging
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${STAGING_POSTGRES_DB:-stocksense_staging_db}
+      POSTGRES_USER: ${STAGING_POSTGRES_USER:?STAGING_POSTGRES_USER is required}
+      POSTGRES_PASSWORD: "${STAGING_POSTGRES_PASSWORD:?STAGING_POSTGRES_PASSWORD is required}"
+    volumes:
+      - postgres_staging_data:/var/lib/postgresql/data
+      - ./backups/staging:/backups
+    networks:
+      - staging-internal
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U ${STAGING_POSTGRES_USER:?STAGING_POSTGRES_USER is required} -d ${STAGING_POSTGRES_DB:-stocksense_staging_db}" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  redis:
+    image: redis:7-alpine
+    container_name: stocksense-redis-staging
+    restart: unless-stopped
+    environment:
+      REDISCLI_AUTH: "${STAGING_REDIS_PASSWORD:?STAGING_REDIS_PASSWORD is required}"
+    command:
+      - "redis-server"
+      - "--appendonly"
+      - "yes"
+      - "--maxmemory"
+      - "256mb"
+      - "--maxmemory-policy"
+      - "noeviction"
+      - "--requirepass"
+      - "${STAGING_REDIS_PASSWORD:?STAGING_REDIS_PASSWORD is required}"
+    volumes:
+      - redis_staging_data:/data
+    networks:
+      - staging-internal
+    healthcheck:
+      test: [ "CMD-SHELL", "redis-cli ping | grep -q PONG" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+  ml-service:
+    build:
+      context: ./ml-service
+      dockerfile: Dockerfile
+    image: stocksense-ml-service:staging
+    container_name: stocksense-ml-service-staging
+    restart: unless-stopped
+    environment:
+      ENV: production
+      PORT: 8000
+      HOST: 0.0.0.0
+      WEB_CONCURRENCY: ${ML_WEB_CONCURRENCY:-2}
+      PRELOAD_APP: "false"
+      BACKEND_SERVICE_URL: http://backend:5001
+      CORS_ORIGINS: '["http://backend:5001"]'
+    networks:
+      - staging-internal
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:8000/health" ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 25s
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: stocksense-backend:staging
+    container_name: stocksense-backend-staging
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      ml-service:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 5001
+      DATABASE_URL: postgresql://${STAGING_POSTGRES_USER:?STAGING_POSTGRES_USER is required}:${STAGING_POSTGRES_PASSWORD:?STAGING_POSTGRES_PASSWORD is required}@postgres:5432/${STAGING_POSTGRES_DB:-stocksense_staging_db}?schema=public&connection_limit=${DB_CONNECTION_LIMIT:-15}
+      REDIS_URL: redis://:${STAGING_REDIS_PASSWORD:?STAGING_REDIS_PASSWORD is required}@redis:6379
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      ML_SERVICE_URL: http://ml-service:8000
+      ML_SERVICE_TIMEOUT_MS: ${ML_SERVICE_TIMEOUT_MS:-8000}
+      ML_SERVICE_HEALTH_TIMEOUT_MS: ${ML_SERVICE_HEALTH_TIMEOUT_MS:-2000}
+      JWT_SECRET: "${STAGING_JWT_SECRET:?STAGING_JWT_SECRET is required (32+ chars)}"
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-7d}
+      CSRF_SECRET: "${STAGING_CSRF_SECRET:?STAGING_CSRF_SECRET is required (32+ chars)}"
+      APP_ENCRYPTION_KEY: "${STAGING_APP_ENCRYPTION_KEY:?STAGING_APP_ENCRYPTION_KEY is required (64-hex chars)}"
+      CORS_ORIGIN: ${STAGING_CORS_ORIGIN:?STAGING_CORS_ORIGIN is required}
+      COOKIE_SAMESITE: ${COOKIE_SAMESITE:-lax}
+      COOKIE_DOMAIN: ${STAGING_COOKIE_DOMAIN:-}
+      AUTO_SEED: ${STAGING_AUTO_SEED:-true}
+      UPSTOX_API_KEY: ${UPSTOX_API_KEY:-}
+      UPSTOX_API_SECRET: ${UPSTOX_API_SECRET:-}
+      UPSTOX_REDIRECT_URI: ${STAGING_UPSTOX_REDIRECT_URI:-}
+      MARKET_DATA_SYNC_ENABLED: ${MARKET_DATA_SYNC_ENABLED:-false}
+      NEWS_RSS_FEED_URLS: ${NEWS_RSS_FEED_URLS:-}
+      FUNDAMENTALS_FEED_URL: ${FUNDAMENTALS_FEED_URL:-}
+      LLM_PROVIDER: ${LLM_PROVIDER:-DISABLED}
+      LLM_ENABLED: ${LLM_ENABLED:-false}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      ASSISTANT_RATE_LIMIT_PER_MIN: ${ASSISTANT_RATE_LIMIT_PER_MIN:-30}
+      DRIFT_WARNING_PSI: ${DRIFT_WARNING_PSI:-0.10}
+      DRIFT_CRITICAL_PSI: ${DRIFT_CRITICAL_PSI:-0.25}
+      DRIFT_KS_ALPHA: ${DRIFT_KS_ALPHA:-0.05}
+    networks:
+      - staging-internal
+    healthcheck:
+      test: [ "CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:5001/api/health || exit 1" ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: stocksense-backend:staging
+    container_name: stocksense-worker-staging
+    restart: unless-stopped
+    entrypoint: [ "node", "src/workers/workerRunner.js" ]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      START_WORKER: "true"
+      DATABASE_URL: postgresql://${STAGING_POSTGRES_USER:?STAGING_POSTGRES_USER is required}:${STAGING_POSTGRES_PASSWORD:?STAGING_POSTGRES_PASSWORD is required}@postgres:5432/${STAGING_POSTGRES_DB:-stocksense_staging_db}?schema=public&connection_limit=${DB_CONNECTION_LIMIT:-10}
+      REDIS_URL: redis://:${STAGING_REDIS_PASSWORD:?STAGING_REDIS_PASSWORD is required}@redis:6379
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      ML_SERVICE_URL: http://ml-service:8000
+      JWT_SECRET: "${STAGING_JWT_SECRET:?STAGING_JWT_SECRET is required (32+ chars)}"
+      CSRF_SECRET: "${STAGING_CSRF_SECRET:?STAGING_CSRF_SECRET is required (32+ chars)}"
+      APP_ENCRYPTION_KEY: "${STAGING_APP_ENCRYPTION_KEY:?STAGING_APP_ENCRYPTION_KEY is required (64-hex chars)}"
+      CORS_ORIGIN: ${STAGING_CORS_ORIGIN:?STAGING_CORS_ORIGIN is required}
+      UPSTOX_API_KEY: ${UPSTOX_API_KEY:-}
+      UPSTOX_API_SECRET: ${UPSTOX_API_SECRET:-}
+      UPSTOX_REDIRECT_URI: ${STAGING_UPSTOX_REDIRECT_URI:-}
+      MARKET_DATA_SYNC_ENABLED: ${MARKET_DATA_SYNC_ENABLED:-false}
+      NEWS_RSS_FEED_URLS: ${NEWS_RSS_FEED_URLS:-}
+      FUNDAMENTALS_FEED_URL: ${FUNDAMENTALS_FEED_URL:-}
+    networks:
+      - staging-internal
+    healthcheck:
+      test: [ "CMD-SHELL", "grep -qa workerRunner /proc/[0-9]*/cmdline 2>/dev/null || exit 1" ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    image: stocksense-frontend:staging
+    container_name: stocksense-frontend-staging
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${STAGING_HTTP_PORT:-8080}:80"
+    networks:
+      - staging-public
+      - staging-internal
+    healthcheck:
+      test: [ "CMD-SHELL", "wget --quiet --tries=1 --spider http://127.0.0.1:80/health || exit 1" ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  postgres_staging_data:
+  redis_staging_data:
+
+networks:
+  staging-public:
+    driver: bridge
+  staging-internal:
+    driver: bridge

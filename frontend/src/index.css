@@ -4,26 +4,26 @@
 
 @layer base {
   body {
-    background-color: #0a0e17;
-    color: #e2e8f0;
+    background-color: #F7F9FC;
+    color: #172033;
   }
 }
 
-/* Custom scrollbars for fintech tables and panels */
+/* Custom subtle scrollbars for financial tables and panels */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #0a0e17;
+  background: #F1F5F9;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #1f293d;
+  background: #CBD5E1;
   border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #2d3b55;
+  background: #94A3B8;
 }

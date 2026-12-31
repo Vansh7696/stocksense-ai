@@ -32,18 +32,18 @@ export default function WatchlistPage() {
       {/* ------------------------------------------------------------- */}
       {/* Header & Title Section                                         */}
       {/* ------------------------------------------------------------- */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-fintech-border/80 gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-200 gap-4">
         <div>
           <div className="flex items-center gap-2.5">
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white flex items-center gap-2">
-              <BookmarkCheck className="w-6 h-6 text-blue-400" />
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
+              <BookmarkCheck className="w-6 h-6 text-blue-600" />
               <span>{activeWatchlist?.name || 'Watchlist'}</span>
             </h1>
             <Badge variant="blue" size="sm" dot>
               {isAuthenticated ? 'POSTGRESQL SYNCED' : 'LOCAL GUEST STORAGE'}
             </Badge>
           </div>
-          <p className="text-xs text-slate-400 mt-1 font-mono">
+          <p className="text-xs text-slate-500 mt-1 font-mono">
             {isAuthenticated
               ? `Persistent institutional watchlist for ${user?.email}`
               : 'Local browser watchlist. Sign in to synchronize across devices.'}
@@ -67,21 +67,21 @@ export default function WatchlistPage() {
       {/* Guest Storage / Sync Status Banners                            */}
       {/* ------------------------------------------------------------- */}
       {!isAuthenticated && (
-        <div className="p-4 rounded-xl bg-blue-500/10 border border-blue-500/20 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        <div className="p-4 rounded-xl bg-blue-50 border border-blue-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div className="flex items-start gap-3">
-            <HardDrive className="w-5 h-5 text-blue-400 shrink-0 mt-0.5" />
+            <HardDrive className="w-5 h-5 text-blue-600 shrink-0 mt-0.5" />
             <div>
-              <p className="text-xs font-semibold text-white">
+              <p className="text-xs font-semibold text-slate-900">
                 Guest Mode Active — Storing in Local Browser Storage
               </p>
-              <p className="text-[11px] text-slate-400 mt-0.5">
+              <p className="text-[11px] text-slate-600 mt-0.5">
                 Sign in or register to automatically migrate your saved equities to PostgreSQL.
               </p>
             </div>
           </div>
           <Link
             to="/login"
-            className="shrink-0 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-mono font-medium flex items-center gap-1.5 shadow-sm transition-colors"
+            className="shrink-0 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-mono font-medium flex items-center gap-1.5 shadow-sm transition-colors"
           >
             <span>Sign In to Sync</span>
             <ArrowRight className="w-3.5 h-3.5" />
@@ -90,7 +90,7 @@ export default function WatchlistPage() {
       )}
 
       {syncStatus && (
-        <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center gap-3 text-emerald-400 text-xs font-mono">
+        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center gap-3 text-emerald-700 text-xs font-mono">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>
             Watchlist synchronized: {syncStatus.addedCount} items added from guest storage
@@ -102,22 +102,22 @@ export default function WatchlistPage() {
       {/* ------------------------------------------------------------- */}
       {/* Watchlist Items Table                                         */}
       {/* ------------------------------------------------------------- */}
-      <div className="bg-fintech-card border border-fintech-border rounded-xl shadow-xl overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-fintech-border/80 flex items-center justify-between bg-fintech-surface/40">
+      <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50/70">
           <div className="flex items-center gap-2">
-            <span className="font-mono text-xs font-semibold text-slate-200">
+            <span className="font-mono text-xs font-semibold text-slate-800">
               SAVED EQUITIES ({items.length})
             </span>
           </div>
-          <div className="flex items-center gap-1 text-[11px] text-slate-400 font-mono">
+          <div className="flex items-center gap-1 text-[11px] text-slate-500 font-mono">
             {isAuthenticated ? (
               <>
-                <Database className="w-3.5 h-3.5 text-emerald-400" />
+                <Database className="w-3.5 h-3.5 text-emerald-600" />
                 <span>Cloud PostgreSQL Storage</span>
               </>
             ) : (
               <>
-                <HardDrive className="w-3.5 h-3.5 text-blue-400" />
+                <HardDrive className="w-3.5 h-3.5 text-blue-600" />
                 <span>Browser LocalStorage</span>
               </>
             )}
@@ -126,12 +126,12 @@ export default function WatchlistPage() {
 
         {items.length === 0 ? (
           <div className="py-16 text-center space-y-4">
-            <div className="w-12 h-12 rounded-xl bg-slate-800/80 border border-slate-700/60 flex items-center justify-center mx-auto text-slate-500">
+            <div className="w-12 h-12 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center mx-auto text-slate-400">
               <Bookmark className="w-6 h-6" />
             </div>
             <div>
-              <p className="text-sm font-semibold text-white">Your watchlist is empty</p>
-              <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto font-mono">
+              <p className="text-sm font-semibold text-slate-900">Your watchlist is empty</p>
+              <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto font-mono">
                 Bookmark Indian stocks from Stock Explorer or Stock Detail pages to track them here.
               </p>
             </div>
@@ -149,7 +149,7 @@ export default function WatchlistPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-fintech-border/60 text-[11px] font-mono text-slate-400 uppercase tracking-wider bg-fintech-surface/20">
+                <tr className="border-b border-slate-200 text-[11px] font-mono text-slate-500 uppercase tracking-wider bg-slate-50">
                   <th className="py-3 px-4 sm:px-6">Symbol</th>
                   <th className="py-3 px-4">Company Name</th>
                   <th className="py-3 px-4 text-center">Exchange</th>
@@ -158,30 +158,30 @@ export default function WatchlistPage() {
                   <th className="py-3 px-4 sm:px-6 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-fintech-border/40 text-xs font-mono">
+              <tbody className="divide-y divide-slate-200 text-xs font-mono">
                 {items.map((stock) => {
                   const ex = stock.exchange || stock.exchange?.code || 'NSE';
                   return (
                     <tr
                       key={stock.id || stock.symbol}
                       onClick={() => handleRowClick(stock)}
-                      className="hover:bg-fintech-surface/60 transition-colors cursor-pointer group"
+                      className="hover:bg-slate-50 transition-colors cursor-pointer group"
                     >
-                      <td className="py-3.5 px-4 sm:px-6 font-semibold text-white group-hover:text-blue-400 transition-colors">
+                      <td className="py-3.5 px-4 sm:px-6 font-semibold text-slate-900 group-hover:text-blue-600 transition-colors">
                         <div className="flex items-center gap-2">
                           <span>{stock.symbol}</span>
-                          <ExternalLink className="w-3.5 h-3.5 text-slate-600 group-hover:text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
+                          <ExternalLink className="w-3.5 h-3.5 text-slate-400 group-hover:text-blue-600 opacity-0 group-hover:opacity-100 transition-opacity" />
                         </div>
                       </td>
-                      <td className="py-3.5 px-4 text-slate-300 font-sans truncate max-w-xs">
+                      <td className="py-3.5 px-4 text-slate-700 font-sans truncate max-w-xs">
                         {stock.companyName || stock.name || stock.symbol}
                       </td>
                       <td className="py-3.5 px-4 text-center">
-                        <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-800 text-slate-300 border border-slate-700">
+                        <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
                           {ex}
                         </span>
                       </td>
-                      <td className="py-3.5 px-4 text-center text-slate-400">
+                      <td className="py-3.5 px-4 text-center text-slate-500">
                         {stock.segment || 'EQ'}
                       </td>
                       <td className="py-3.5 px-4 text-slate-500 text-[11px]">
@@ -191,7 +191,7 @@ export default function WatchlistPage() {
                         <button
                           type="button"
                           onClick={() => removeStock(stock.id || stock.symbol)}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition-colors"
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
                           title="Remove from watchlist"
                           aria-label={`Remove ${stock.symbol} from watchlist`}
                         >

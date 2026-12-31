@@ -52,20 +52,20 @@ export default function FeatureAttributionCard({
 
   return (
     <Card
-      className={`p-5 bg-gradient-to-b from-fintech-surface via-fintech-card to-fintech-surface border border-fintech-border shadow-md ${className}`}
+      className={`p-5 bg-white border border-slate-200 shadow-sm ${className}`}
     >
       <div className="space-y-4">
         {/* Header: Title and Model Methodology */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-fintech-border/70 pb-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
           <div className="flex items-center gap-2">
-            <div className="p-1.5 rounded-lg bg-cyan-500/10 border border-cyan-500/30 text-cyan-400">
+            <div className="p-1.5 rounded-lg bg-cyan-50 border border-cyan-200 text-cyan-600">
               <Sparkles className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-sm font-bold font-mono text-white tracking-tight">
+              <h3 className="text-sm font-bold font-mono text-slate-900 tracking-tight">
                 Decision Transparency & Feature Attribution
               </h3>
-              <p className="text-[11px] font-mono text-slate-400">
+              <p className="text-[11px] font-mono text-slate-500">
                 Top technical indicators driving the T+{horizon} forecast
               </p>
             </div>
@@ -98,16 +98,16 @@ export default function FeatureAttributionCard({
               (!isBullish && !isBearish && isPositive);
 
             const barColor = isSupporting
-              ? 'bg-gradient-to-r from-emerald-600 to-emerald-400'
-              : 'bg-gradient-to-r from-rose-600 to-rose-400';
+              ? 'bg-gradient-to-r from-emerald-600 to-emerald-500'
+              : 'bg-gradient-to-r from-rose-600 to-rose-500';
 
-            const scoreColor = isSupporting ? 'text-emerald-400' : 'text-rose-400';
+            const scoreColor = isSupporting ? 'text-emerald-600' : 'text-rose-600';
             const badgeVariant = isSupporting ? 'bullish' : 'bearish';
 
             return (
               <div
                 key={attr.feature || idx}
-                className="p-3 rounded-xl bg-slate-900/60 border border-fintech-border/80 hover:border-slate-700 transition-all cursor-pointer"
+                className="p-3 rounded-xl bg-slate-50 border border-slate-200 hover:border-slate-300 transition-all cursor-pointer"
                 onClick={() => toggleExpand(idx)}
               >
                 <div className="flex items-center justify-between gap-3 text-xs font-mono">
@@ -116,7 +116,7 @@ export default function FeatureAttributionCard({
                     <span className="text-[10px] text-slate-500 font-bold shrink-0">
                       #{idx + 1}
                     </span>
-                    <span className="text-slate-200 font-semibold truncate">
+                    <span className="text-slate-800 font-semibold truncate">
                       {attr.displayName || attr.display_name || attr.feature}
                     </span>
                     <Badge variant="neutral" size="xs" mono className="shrink-0 text-[10px] py-0">
@@ -140,15 +140,15 @@ export default function FeatureAttributionCard({
                     </span>
 
                     {isExpanded ? (
-                      <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
+                      <ChevronUp className="w-3.5 h-3.5 text-slate-500" />
                     ) : (
-                      <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                      <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
                     )}
                   </div>
                 </div>
 
                 {/* Relative Contribution Bar */}
-                <div className="mt-2 w-full bg-slate-800/80 rounded-full h-1.5 overflow-hidden">
+                <div className="mt-2 w-full bg-slate-200 rounded-full h-1.5 overflow-hidden">
                   <div
                     className={`h-full rounded-full transition-all duration-500 ${barColor}`}
                     style={{ width: `${barWidthPct}%` }}
@@ -157,7 +157,7 @@ export default function FeatureAttributionCard({
 
                 {/* Expandable Contextual Interpretation */}
                 {isExpanded && (
-                  <div className="mt-2.5 pt-2 border-t border-slate-800/80 text-[11px] font-sans text-slate-300 leading-relaxed animate-fadeIn">
+                  <div className="mt-2.5 pt-2 border-t border-slate-200 text-[11px] font-sans text-slate-600 leading-relaxed animate-fadeIn">
                     <p>{attr.description || 'Feature contribution calculated from decision path splits.'}</p>
                   </div>
                 )}
@@ -167,9 +167,9 @@ export default function FeatureAttributionCard({
         </div>
 
         {/* Footer Guidance */}
-        <div className="pt-2 border-t border-fintech-border/50 text-[10px] font-mono text-slate-500 flex items-center justify-between">
+        <div className="pt-2 border-t border-slate-200 text-[10px] font-mono text-slate-500 flex items-center justify-between">
           <span>Click any feature for market interpretation</span>
-          <span className="text-slate-400">Green = Reinforces Forecast • Red = Opposing Drag</span>
+          <span className="text-slate-500">Green = Reinforces Forecast • Red = Opposing Drag</span>
         </div>
       </div>
     </Card>

@@ -531,4 +531,80 @@ export async function getAssistantMonitoringApi() {
   return api.get('/monitoring/assistant');
 }
 
+// -------------------------------------------------------------
+// Phase 4: Portfolio Management, Analytics, Risk & Paper Trading
+// -------------------------------------------------------------
+
+export async function listPortfoliosApi(includeArchived = false) {
+  return api.get('/portfolios', {
+    params: includeArchived ? { includeArchived: 'true' } : {},
+  });
+}
+
+export async function getPortfolioByIdApi(id) {
+  return api.get(`/portfolios/${encodeURIComponent(id)}`);
+}
+
+export async function createPortfolioApi(payload) {
+  return api.post('/portfolios', payload);
+}
+
+export async function updatePortfolioApi(id, payload) {
+  return api.patch(`/portfolios/${encodeURIComponent(id)}`, payload);
+}
+
+export async function archivePortfolioApi(id) {
+  return api.delete(`/portfolios/${encodeURIComponent(id)}`);
+}
+
+export async function restorePortfolioApi(id, payload = {}) {
+  return api.post(`/portfolios/${encodeURIComponent(id)}/restore`, payload);
+}
+
+export async function addManualHoldingApi(portfolioId, payload) {
+  return api.post(`/portfolios/${encodeURIComponent(portfolioId)}/holdings`, payload);
+}
+
+export async function updateManualHoldingApi(portfolioId, holdingId, payload) {
+  return api.patch(
+    `/portfolios/${encodeURIComponent(portfolioId)}/holdings/${encodeURIComponent(holdingId)}`,
+    payload
+  );
+}
+
+export async function removeManualHoldingApi(portfolioId, holdingId) {
+  return api.delete(
+    `/portfolios/${encodeURIComponent(portfolioId)}/holdings/${encodeURIComponent(holdingId)}`
+  );
+}
+
+export async function adjustVirtualCashApi(portfolioId, payload) {
+  return api.post(`/portfolios/${encodeURIComponent(portfolioId)}/cash`, payload);
+}
+
+export async function getPortfolioAnalyticsApi(portfolioId, range = '3M') {
+  return api.get(`/portfolios/${encodeURIComponent(portfolioId)}/analytics`, {
+    params: { range },
+  });
+}
+
+export async function getPortfolioRiskApi(portfolioId, range = '1Y') {
+  return api.get(`/portfolios/${encodeURIComponent(portfolioId)}/risk`, {
+    params: { range },
+  });
+}
+
+export async function executePaperOrderApi(payload, idempotencyKey = null) {
+  const headers = idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {};
+  return api.post('/paper-trading/orders', payload, { headers });
+}
+
+export async function listPaperOrdersApi(params = {}) {
+  return api.get('/paper-trading/orders', { params });
+}
+
+export async function listVirtualCashLedgerApi(params = {}) {
+  return api.get('/paper-trading/ledger', { params });
+}
+
 export default api;

@@ -15,27 +15,10 @@ import RecommendationsPage from './pages/RecommendationsPage';
 import BacktestingPage from './pages/BacktestingPage';
 import NewsPage from './pages/NewsPage';
 import AssistantPage from './pages/AssistantPage';
+import PortfolioPage from './pages/PortfolioPage';
+import PaperTradingPage from './pages/PaperTradingPage';
 import NotFoundPage from './pages/NotFoundPage';
 import ProtectedRoute from './components/auth/ProtectedRoute';
-
-function PlaceholderPage({ title, description }) {
-  return (
-    <div className="p-8 max-w-4xl mx-auto rounded-xl bg-fintech-card border border-fintech-border text-center space-y-4">
-      <div className="w-12 h-12 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center mx-auto text-xl font-bold">
-        SS
-      </div>
-      <h2 className="text-xl font-bold text-white tracking-tight">{title}</h2>
-      <p className="text-sm text-fintech-muted max-w-lg mx-auto leading-relaxed">
-        {description}
-      </p>
-      <div className="pt-2">
-        <span className="text-xs px-3 py-1 rounded-full bg-fintech-surface border border-fintech-border font-mono text-slate-400">
-          Scheduled for Phase Implementation
-        </span>
-      </div>
-    </div>
-  );
-}
 
 export default function App() {
   return (
@@ -72,19 +55,17 @@ export default function App() {
               <Route
                 path="portfolio"
                 element={
-                  <PlaceholderPage
-                    title="Portfolio Analytics"
-                    description="Real-time P&L tracking, asset allocation breakdown, Sharpe ratio, and drawdown analysis."
-                  />
+                  <ProtectedRoute>
+                    <PortfolioPage />
+                  </ProtectedRoute>
                 }
               />
               <Route
                 path="paper-trading"
                 element={
-                  <PlaceholderPage
-                    title="Virtual Paper Trading"
-                    description="Risk-free trade simulation with real-time Indian market quotes, order execution, and performance tracking."
-                  />
+                  <ProtectedRoute>
+                    <PaperTradingPage />
+                  </ProtectedRoute>
                 }
               />
               <Route
