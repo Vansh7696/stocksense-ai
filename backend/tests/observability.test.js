@@ -128,22 +128,62 @@ describe('Phase 5C.7.3: Backend Observability, Correlation Tracking & Metrics', 
       assert.match(prometheusOutput, /cache_operations_total\{operation="get",result="miss"\} 1/);
     });
 
-    it('serves OpenMetrics via GET /metrics', async () => {
-      const res = await request(app).get('/metrics');
+    it('rejects unauthenticated requests to GET /metrics and GET /api/metrics/json', async () => {
+      const prevToken = process.env.METRICS_AUTH_TOKEN;
+      delete process.env.METRICS_AUTH_TOKEN;
+      try {
+        const resProm = await request(app).get('/metrics');
+        assert.equal(resProm.status, 401);
 
-      assert.equal(res.status, 200);
-      assert.match(res.headers['content-type'], /text\/plain/);
-      assert.match(res.text, /process_uptime_seconds/);
-      assert.match(res.text, /process_resident_memory_bytes/);
+        const resJson = await request(app).get('/api/metrics/json');
+        assert.equal(resJson.status, 401);
+      } finally {
+        if (prevToken !== undefined) {
+          process.env.METRICS_AUTH_TOKEN = prevToken;
+        }
+      }
     });
 
-    it('serves JSON snapshot via GET /metrics?format=json and GET /api/metrics/json', async () => {
-      const res = await request(app).get('/api/metrics/json');
+    it('serves OpenMetrics via GET /metrics with valid METRICS_AUTH_TOKEN', async () => {
+      const prevToken = process.env.METRICS_AUTH_TOKEN;
+      process.env.METRICS_AUTH_TOKEN = 'test_metrics_scrape_token_32_characters_min';
+      try {
+        const res = await request(app)
+          .get('/metrics')
+          .set('Authorization', 'Bearer test_metrics_scrape_token_32_characters_min');
 
-      assert.equal(res.status, 200);
-      assert.equal(res.body.success, true);
-      assert.ok(typeof res.body.data.uptimeSeconds === 'number');
-      assert.ok(Array.isArray(res.body.data.predictionRequestsTotal));
+        assert.equal(res.status, 200);
+        assert.match(res.headers['content-type'], /text\/plain/);
+        assert.match(res.text, /process_uptime_seconds/);
+        assert.match(res.text, /process_resident_memory_bytes/);
+      } finally {
+        if (prevToken === undefined) {
+          delete process.env.METRICS_AUTH_TOKEN;
+        } else {
+          process.env.METRICS_AUTH_TOKEN = prevToken;
+        }
+      }
+    });
+
+    it('serves JSON snapshot via GET /metrics?format=json and GET /api/metrics/json with valid X-Metrics-Token', async () => {
+      const prevToken = process.env.METRICS_AUTH_TOKEN;
+      process.env.METRICS_AUTH_TOKEN = 'test_metrics_scrape_token_32_characters_min';
+      try {
+        const res = await request(app)
+          .get('/api/metrics/json')
+          .set('X-Metrics-Token', 'test_metrics_scrape_token_32_characters_min');
+
+        assert.equal(res.status, 200);
+        assert.equal(res.body.success, true);
+        assert.ok(typeof res.body.data.uptimeSeconds === 'number');
+        assert.ok(Array.isArray(res.body.data.predictionRequestsTotal));
+      } finally {
+        if (prevToken === undefined) {
+          delete process.env.METRICS_AUTH_TOKEN;
+        } else {
+          process.env.METRICS_AUTH_TOKEN = prevToken;
+        }
+      }
     });
   });
 });

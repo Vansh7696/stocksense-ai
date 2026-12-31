@@ -6,18 +6,31 @@ export const CSRF_COOKIE_NAME = 'stocksense_csrf_token';
 
 /**
  * Returns whitelisted origins for CORS and CSRF origin verification.
+ * Localhost development origins are strictly restricted to non-production environments.
+ *
+ * @param {string} [env=config.env]
+ * @param {string} [corsOrigin=config.corsOrigin]
+ * @returns {Set<string>}
  */
-export function getWhitelistedOrigins() {
+export function getWhitelistedOrigins(
+  env = config.env,
+  corsOrigin = config.corsOrigin
+) {
   const origins = new Set();
-  if (config.corsOrigin) {
-    config.corsOrigin.split(',').forEach((o) => {
+  if (corsOrigin && typeof corsOrigin === 'string') {
+    corsOrigin.split(',').forEach((o) => {
       const trimmed = o.trim();
-      if (trimmed) origins.add(trimmed);
+      if (trimmed && trimmed !== '*') {
+        origins.add(trimmed);
+      }
     });
   }
+
   origins.add('https://stocksense.ai');
-  origins.add('http://localhost:5173');
-  origins.add('http://localhost:5001');
+  if (env !== 'production') {
+    origins.add('http://localhost:5173');
+    origins.add('http://localhost:5001');
+  }
   return origins;
 }
 

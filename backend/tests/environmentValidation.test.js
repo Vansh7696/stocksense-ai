@@ -111,7 +111,127 @@ describe('Milestone 6B.2: Secrets Management & Environment Validation Tests', ()
     );
   });
 
-  test('7. Environment validation is permissive in development mode', () => {
+  test('7. Rejects localhost DB/Redis hosts, missing DB sslmode, and unauthenticated Redis in production', () => {
+    assert.throws(
+      () =>
+        validateProductionEnvironment(
+          {
+            ...validProductionEnv,
+            DATABASE_URL: 'postgresql://prod_app_user:StrongPass99@localhost:5432/stocksense_db?sslmode=require',
+          },
+          'production'
+        ),
+      /must not target a localhost\/loopback host/
+    );
+
+    assert.throws(
+      () =>
+        validateProductionEnvironment(
+          {
+            ...validProductionEnv,
+            DATABASE_URL: 'postgresql://prod_app_user:StrongPass99@db-cluster.internal:5432/stocksense_db',
+          },
+          'production'
+        ),
+      /must enforce TLS via sslmode=require/
+    );
+
+    assert.throws(
+      () =>
+        validateProductionEnvironment(
+          {
+            ...validProductionEnv,
+            DATABASE_URL: 'postgresql://prod_app_user:StrongPass99@db-cluster.internal:5432/stocksense_db?sslmode=disable',
+          },
+          'production'
+        ),
+      /must enforce TLS via sslmode=require/
+    );
+
+    const stagingInternalSslEnv = validateProductionEnvironment(
+      {
+        ...validProductionEnv,
+        DATABASE_URL: 'postgresql://stocksense_staging_user:StagingStrong99@postgres:5432/stocksense_staging_db?schema=public',
+        REDIS_URL: 'redis://:StagingRedisPass99@redis:6379',
+        ALLOW_INSECURE_INTERNAL_DB_SSL: 'true',
+      },
+      'production'
+    );
+    assert.equal(stagingInternalSslEnv.valid, true);
+
+    assert.throws(
+      () =>
+        validateProductionEnvironment(
+          {
+            ...validProductionEnv,
+            DATABASE_URL: 'postgresql://prod_app_user:StrongPass99@db-cluster.internal:5432/stocksense_db',
+            ALLOW_INSECURE_INTERNAL_DB_SSL: 'true',
+          },
+          'production'
+        ),
+      /internal non-TLS opt-out applies only to single-label internal service hostnames/
+    );
+
+    assert.throws(
+      () =>
+        validateProductionEnvironment(
+          {
+            ...validProductionEnv,
+            DATABASE_URL: 'postgresql://prod_app_user:StrongPass99@prod-db.rds.amazonaws.com:5432/stocksense_db?sslmode=disable',
+            ALLOW_INSECURE_INTERNAL_DB_SSL: 'true',
+          },
+          'production'
+        ),
+      /must enforce TLS via sslmode=require/
+    );
+
+    assert.throws(
+      () =>
+        validateProductionEnvironment(
+          {
+            ...validProductionEnv,
+            METRICS_AUTH_TOKEN: 'too-short-metrics-token',
+          },
+          'production'
+        ),
+      /METRICS_AUTH_TOKEN must be at least 32 characters/
+    );
+
+    const validWithMetricsToken = validateProductionEnvironment(
+      {
+        ...validProductionEnv,
+        METRICS_AUTH_TOKEN: 'prod_metrics_scrape_token_min_32_characters_secure',
+      },
+      'production'
+    );
+    assert.equal(validWithMetricsToken.valid, true);
+
+    assert.throws(
+      () =>
+        validateProductionEnvironment(
+          {
+            ...validProductionEnv,
+            REDIS_URL: 'redis://redis-cluster.internal:6379',
+          },
+          'production'
+        ),
+      /must specify a non-trivial Redis authentication password/
+    );
+
+    assert.throws(
+      () =>
+        validateProductionEnvironment(
+          {
+            ...validProductionEnv,
+            REDIS_URL: 'redis://:StrongRedisPass99@127.0.0.1:6379',
+          },
+          'production'
+        ),
+      /REDIS_URL must not target a localhost\/loopback host/
+    );
+  });
+
+  test('8. Environment validation is permissive in development mode', () => {
     const devEnv = {
       NODE_ENV: 'development',
       JWT_SECRET: '',
